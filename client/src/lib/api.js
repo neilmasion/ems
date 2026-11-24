@@ -62,15 +62,15 @@ export const registerForEvent = async (id, data) => {
 }
 
 export const lookupTicket = async (code, email) => {
-  const response = await api.get('/tickets/lookup', {
-    params: { code: code?.trim(), email: email?.trim() }
+  const response = await api.get(`/events/tickets/${encodeURIComponent(code?.trim())}`, {
+    params: { email: email?.trim() }
   })
   return response.data
 }
 
 export const getTicketByCode = async (code, email) => {
-  const params = email ? { email } : {}
-  const response = await api.get(`/tickets/${code}`, { params })
+  const params = email ? { email: email.trim() } : {}
+  const response = await api.get(`/events/tickets/${encodeURIComponent(code?.trim())}`, { params })
   return response.data
 }
 
@@ -162,7 +162,7 @@ export const getRegistrations = async (eventId, search = '', page = 1, limit = 5
 }
 
 export const exportCSV = async (eventId, eventTitle = 'attendees') => {
-  const response = await api.get(`/staff/events/${eventId}/export`, {
+  const response = await api.get(`/staff/events/${eventId}/registrations/csv`, {
     responseType: 'blob'
   })
   
@@ -189,17 +189,8 @@ export const checkIn = async (eventId, ticketCode) => {
 }
 
 export const undoCheckIn = async (eventId, registrationId) => {
-  // Support both endpoint styles
-  try {
-    const response = await api.post(`/staff/events/${eventId}/checkin/undo`, { registrationId })
-    return response.data
-  } catch (error) {
-    if (error.response?.status === 404) {
-      const response = await api.post(`/staff/registrations/${registrationId}/undo-checkin`)
-      return response.data
-    }
-    throw error
-  }
+  const response = await api.post(`/staff/events/${eventId}/undo-checkin`, { registrationId })
+  return response.data
 }
 
 export const cancelRegistration = async (id) => {

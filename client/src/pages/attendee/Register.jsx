@@ -14,7 +14,6 @@ import {
 } from 'lucide-react'
 import { getEvent, registerForEvent } from '../../lib/api'
 import { formatManila } from '../../lib/date'
-import { saveTicket } from '../../lib/myTickets'
 import AttendeeLayout from '../../components/layout/AttendeeLayout'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
@@ -114,12 +113,6 @@ export const Register = () => {
         res.data?.code
 
       if (ticketCode) {
-        saveTicket(id, {
-          ticketCode,
-          email: formData.email.trim().toLowerCase(),
-          status: res.registration?.status || 'confirmed',
-          waitlistPosition: res.registration?.waitlistPosition || null
-        })
         navigate(`/ticket/${ticketCode}`, {
           state: {
             email: formData.email.trim().toLowerCase(),
@@ -166,7 +159,7 @@ export const Register = () => {
         {/* Card Container */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
           {/* Event Header Summary */}
-          <div className="p-6 bg-gradient-to-r from-primary-900 to-indigo-900 text-white">
+          <div className="p-6 bg-primary-700 text-white">
             <span className="text-xs font-bold uppercase tracking-wider text-primary-200">
               Event Registration
             </span>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
-import { Search, Mail, KeyRound, AlertCircle, ArrowLeft, Ticket as TicketIcon } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Search, Mail, KeyRound, AlertCircle, QrCode, ShieldCheck } from 'lucide-react'
 import { lookupTicket } from '../../lib/api'
 import AttendeeLayout from '../../components/layout/AttendeeLayout'
 import Button from '../../components/ui/Button'
@@ -59,26 +59,16 @@ export const LookupTicket = () => {
   }
 
   return (
-    <AttendeeLayout>
-      <div className="max-w-md mx-auto py-8">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-primary-600 transition-colors mb-6"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to all events</span>
-        </Link>
-
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-8">
-          <div className="text-center mb-6">
-            <div className="w-12 h-12 rounded-2xl bg-primary-50 text-primary-600 flex items-center justify-center mx-auto mb-3">
-              <TicketIcon className="w-6 h-6" />
-            </div>
-            <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
-              Find My Ticket
-            </h1>
-            <p className="text-xs text-gray-500 mt-1">
-              Enter your ticket code and email to retrieve your event pass.
+    <AttendeeLayout title="Find My Ticket">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Main Lookup Card */}
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 sm:p-8">
+          <div className="mb-6">
+            <h2 className="text-lg font-bold text-slate-900">
+              Retrieve your QR ticket
+            </h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Enter your ticket code and the email address you used to register.
             </p>
           </div>
 
@@ -95,7 +85,7 @@ export const LookupTicket = () => {
             <Input
               label="Ticket Code"
               name="ticketCode"
-              placeholder="e.g. TKT-9831A"
+              placeholder="e.g. CDM-7K3P9Q"
               required
               value={ticketCode}
               onChange={(e) => {
@@ -103,7 +93,6 @@ export const LookupTicket = () => {
                 setErrorMessage('')
               }}
               icon={KeyRound}
-              helperText="The reference code provided after registration."
             />
 
             <Input
@@ -118,7 +107,6 @@ export const LookupTicket = () => {
                 setErrorMessage('')
               }}
               icon={Mail}
-              helperText="Must match the registered attendee email."
             />
 
             <div className="pt-2">
@@ -133,11 +121,40 @@ export const LookupTicket = () => {
               </Button>
             </div>
           </form>
+        </div>
 
-          <div className="mt-6 pt-6 border-t border-gray-100 text-center">
-            <p className="text-xs text-gray-400">
-              Can't find your ticket code? Check your inbox or registration email.
-            </p>
+        {/* Side Info Panel matching dashboard layout */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
+                <QrCode className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Ready for check-in
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Once found, show the QR code on your phone at the event entrance for instant check-in.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-primary-600 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Privacy protected
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Both your ticket code and registered email are required so only you can view your pass.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </div>

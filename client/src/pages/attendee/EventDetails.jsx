@@ -9,12 +9,10 @@ import {
   ArrowLeft,
   Share2,
   CheckCircle,
-  CheckCircle2,
   AlertCircle
 } from 'lucide-react'
 import { getEvent } from '../../lib/api'
 import { formatManila, formatManilaRange } from '../../lib/date'
-import { getSavedTicket } from '../../lib/myTickets'
 import AttendeeLayout from '../../components/layout/AttendeeLayout'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
@@ -80,9 +78,6 @@ export const EventDetails = () => {
   const endDate = (event.endsAt || event.endDate) ? new Date(event.endsAt || event.endDate) : startDate
   const isPast = endDate && endDate < now
   const isOngoing = startDate && endDate && startDate <= now && endDate >= now
-  const savedTicket = getSavedTicket(event.id)
-  const isJoined = Boolean(savedTicket)
-  const isWaitlisted = savedTicket?.status?.toLowerCase() === 'waitlisted'
 
   // Progress bar calculation
   const fillPercentage = capacity > 0 ? Math.min(100, Math.round((registeredCount / capacity) * 100)) : 0
@@ -133,7 +128,7 @@ export const EventDetails = () => {
         {/* Hero Card */}
         <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
           {/* Header Banner */}
-          <div className="p-6 sm:p-8 border-b border-gray-100 bg-gradient-to-r from-primary-900 via-primary-800 to-indigo-900 text-white">
+          <div className="p-6 sm:p-8 border-b border-gray-100 bg-primary-700 text-white">
             <div className="flex flex-wrap items-center gap-2 mb-3">
               {isPast ? (
                 <Badge variant="gray" size="sm">Past Event</Badge>
@@ -209,7 +204,7 @@ export const EventDetails = () => {
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
                   Capacity
                 </p>
-                <p className="text-sm font-bold text-gray-900 mt-0.5">
+                <p className="text-sm font-bold text-gray-900 mt-0.5 tabular-nums">
                   {capacity > 0 ? (
                     isFull ? (
                       <span className="text-red-600 font-bold">Event is Full</span>
@@ -220,8 +215,8 @@ export const EventDetails = () => {
                     'Open Admission'
                   )}
                 </p>
-                <p className="text-xs text-gray-500">
-                  {registeredCount} registered of {capacity || '∞'} limit
+                <p className="text-xs text-slate-600 tabular-nums">
+                  {registeredCount} / {capacity || '∞'} registered
                 </p>
               </div>
             </div>
@@ -230,9 +225,9 @@ export const EventDetails = () => {
           {/* Spots Progress Bar */}
           {capacity > 0 && (
             <div className="px-6 sm:px-8 py-4 bg-gray-50 border-b border-gray-100">
-              <div className="flex justify-between items-center text-xs font-medium text-gray-600 mb-1.5">
-                <span>Registration Status</span>
-                <span>{fillPercentage}% Filled</span>
+              <div className="flex justify-between items-center text-xs font-medium text-slate-600 mb-1.5 tabular-nums">
+                <span>Capacity</span>
+                <span>{fillPercentage}% filled</span>
               </div>
               <div className="w-full bg-gray-200 h-2.5 rounded-full overflow-hidden">
                 <div
@@ -246,7 +241,7 @@ export const EventDetails = () => {
           {/* Description Section */}
           <div className="p-6 sm:p-8">
             <h2 className="text-lg font-bold text-gray-900 mb-4">About This Event</h2>
-            <div className="prose prose-purple text-gray-700 max-w-none text-sm leading-relaxed whitespace-pre-line">
+            <div className="prose prose-blue text-gray-700 max-w-none text-sm leading-relaxed whitespace-pre-line">
               {event.description || 'No description provided for this event.'}
             </div>
           </div>
@@ -257,48 +252,6 @@ export const EventDetails = () => {
               <div className="w-full text-center py-2 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-sm font-semibold">
                 This event has ended. Registrations are closed.
               </div>
-            ) : isJoined ? (
-              <>
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-green-100 text-green-700 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-green-800">
-                      {isWaitlisted
-                        ? `You're on the waitlist${savedTicket.waitlistPosition ? ` (#${savedTicket.waitlistPosition})` : ''}`
-                        : "You've already joined this event!"}
-                    </p>
-                    <p className="text-xs text-gray-600">
-                      Ticket Code: <span className="font-mono font-semibold text-gray-900">{savedTicket.ticketCode}</span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="w-full sm:w-auto flex flex-col sm:flex-row items-center gap-2.5">
-                  <Button
-                    size="lg"
-                    variant="secondary"
-                    disabled
-                    className="w-full sm:w-auto cursor-default bg-green-100 text-green-800 border-green-200"
-                  >
-                    <CheckCircle2 className="w-4 h-4 mr-1.5 inline" />
-                    {isWaitlisted ? 'Waitlisted' : 'Joined'}
-                  </Button>
-                  <Button
-                    size="lg"
-                    variant="primary"
-                    onClick={() =>
-                      navigate(`/ticket/${savedTicket.ticketCode}`, {
-                        state: { email: savedTicket.email }
-                      })
-                    }
-                    className="w-full sm:w-auto"
-                  >
-                    View My Ticket
-                  </Button>
-                </div>
-              </>
             ) : (
               <>
                 <div>

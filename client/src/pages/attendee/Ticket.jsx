@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React from 'react'
 import { useParams, useLocation, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -16,7 +16,6 @@ import {
 } from 'lucide-react'
 import { getTicketByCode, lookupTicket } from '../../lib/api'
 import { formatManila } from '../../lib/date'
-import { saveTicket, removeSavedTicket } from '../../lib/myTickets'
 import AttendeeLayout from '../../components/layout/AttendeeLayout'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
@@ -48,23 +47,6 @@ export const Ticket = () => {
   // Normalize ticket & event information
   const ticket = data?.ticket || data?.registration || data?.data || data
   const event = ticket?.event || data?.event
-
-  useEffect(() => {
-    const eventId = event?.id || ticket?.eventId
-    const ticketCode = ticket?.ticketCode || code
-    if (!eventId || !ticketCode) return
-
-    if ((ticket?.status || '').toLowerCase() === 'cancelled') {
-      removeSavedTicket(eventId)
-    } else {
-      saveTicket(eventId, {
-        ticketCode,
-        email: ticket?.email || email || '',
-        status: ticket?.status || 'confirmed',
-        waitlistPosition: ticket?.waitlistPosition || null
-      })
-    }
-  }, [event?.id, ticket?.eventId, ticket?.ticketCode, ticket?.status, ticket?.waitlistPosition, ticket?.email, code, email])
 
   const handlePrint = () => {
     window.print()
@@ -153,10 +135,10 @@ export const Ticket = () => {
         {/* Ticket Container with Tear-off effect */}
         <div className="relative bg-white rounded-3xl shadow-xl border border-gray-200 overflow-hidden">
           {/* Top Ticket Header Banner */}
-          <div className="bg-gradient-to-br from-primary-800 via-primary-700 to-indigo-900 text-white p-6 sm:p-7 relative">
+          <div className="bg-primary-700 text-white p-6 sm:p-7 relative">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-primary-200">
-                Official Event Pass
+              <span className="text-xs font-semibold text-primary-100">
+                Event Ticket
               </span>
 
               {isCancelled ? (

@@ -59,7 +59,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
       {/* Sidebar container */}
       <aside
         className={clsx(
-          'fixed inset-y-0 left-0 z-40 w-64 bg-primary-800 text-white flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto',
+          'fixed inset-y-0 left-0 z-40 w-64 bg-primary-700 text-white flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto md:m-3 md:rounded-2xl md:shadow-lg md:shadow-primary-900/15 overflow-hidden',
           isOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
