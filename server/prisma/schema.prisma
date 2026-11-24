@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Event {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  venue       String
+  startsAt    DateTime @map("starts_at")
+  endsAt      DateTime @map("ends_at")
+  capacity    Int
+  status      String   @default("draft") // draft | published | closed | cancelled
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  registrations Registration[]
+
+  @@map("events")
+}
+
+model Registration {
+  id               String    @id @default(uuid())
+  eventId          String    @map("event_id")
+  fullName         String    @map("full_name")
+  email            String
+  mobile           String
+  ticketCode       String    @unique @map("ticket_code")
+  status           String    @default("confirmed") // confirmed | waitlisted | cancelled
+  waitlistPosition Int?      @map("waitlist_position")
+  registeredAt     DateTime  @default(now()) @map("registered_at")
+  checkedInAt      DateTime? @map("checked_in_at")
+  checkedInBy      String?   @map("checked_in_by")
+  cancelledAt      DateTime? @map("cancelled_at")
+
+  event           Event      @relation(fields: [eventId], references: [id])
+  checkedInByUser StaffUser? @relation(fields: [checkedInBy], references: [id])
+
+  @@unique([eventId, email])
+  @@map("registrations")
+}
+
+model StaffUser {
+  id           String   @id @default(uuid())
+  name         String
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  role         String   @default("door_staff") // organizer | door_staff
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  checkIns  Registration[]
+  auditLogs AuditLog[]
+
+  @@map("staff_users")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  staffUserId String   @map("staff_user_id")
+  action      String   // check_in | undo_check_in | cancel_reg | promote | create_event | edit_event | close_event
+  targetId    String   @map("target_id")
+  details     Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  staffUser StaffUser @relation(fields: [staffUserId], references: [id])
+
+  @@map("audit_logs")
+}

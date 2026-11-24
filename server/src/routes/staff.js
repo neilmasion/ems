@@ -1,0 +1,936 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../prisma.js';
+import { authenticateToken, authorizeRole } from '../middleware/auth.js';
+import { sendPromotionEmail } from '../services/emailService.js';
+
+const router = Router();
+
+// ALL staff routes require authentication
+router.use(authenticateToken);
+
+/**
+ * CSV Field escaping helper.
+ */
+function escapeCSV(value) {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Re-indexes waitlist positions for an event to maintain sequential positions 1..N.
+ */
+async function reindexWaitlist(tx, eventId) {
+  const waitlisted = await tx.registration.findMany({
+    where: {
+      eventId,
+      status: 'waitlisted'
+    },
+    orderBy: [
+      { waitlistPosition: 'asc' },
+      { registeredAt: 'asc' }
+    ]
+  });
+
+  for (let i = 0; i < waitlisted.length; i++) {
+    const expectedPosition = i + 1;
+    if (waitlisted[i].waitlistPosition !== expectedPosition) {
+      await tx.registration.update({
+        where: { id: waitlisted[i].id },
+        data: { waitlistPosition: expectedPosition }
+      });
+    }
+  }
+}
+
+// Validation schemas
+const createEventSchema = z.object({
+  title: z.string({ required_error: 'Title is required' }).trim().min(1, 'Title is required'),
+  description: z.string().optional().nullable(),
+  venue: z.string({ required_error: 'Venue is required' }).trim().min(1, 'Venue is required'),
+  startsAt: z.string({ required_error: 'startsAt is required' }).datetime({ offset: true }),
+  endsAt: z.string({ required_error: 'endsAt is required' }).datetime({ offset: true }),
+  capacity: z.number({ required_error: 'Capacity is required' }).int().positive('Capacity must be greater than 0'),
+  status: z.enum(['draft', 'published', 'closed', 'cancelled']).optional().default('draft')
+}).refine((data) => new Date(data.startsAt) < new Date(data.endsAt), {
+  message: 'startsAt must be before endsAt',
+  path: ['endsAt']
+});
+
+const updateEventSchema = z.object({
+  title: z.string().trim().min(1).optional(),
+  description: z.string().optional().nullable(),
+  venue: z.string().trim().min(1).optional(),
+  startsAt: z.string().datetime({ offset: true }).optional(),
+  endsAt: z.string().datetime({ offset: true }).optional(),
+  capacity: z.number().int().positive().optional(),
+  status: z.enum(['draft', 'published', 'closed', 'cancelled']).optional()
+}).refine((data) => {
+  if (data.startsAt && data.endsAt) {
+    return new Date(data.startsAt) < new Date(data.endsAt);
+  }
+  return true;
+}, {
+  message: 'startsAt must be before endsAt',
+  path: ['endsAt']
+});
+
+const statusSchema = z.object({
+  status: z.enum(['draft', 'published', 'closed', 'cancelled'], {
+    required_error: 'Valid status is required'
+  })
+});
+
+const checkInSchema = z.object({
+  ticketCode: z.string({ required_error: 'ticketCode is required' }).trim().min(1, 'ticketCode is required')
+});
+
+const undoCheckInSchema = z.object({
+  registrationId: z.string({ required_error: 'registrationId is required' }).uuid('Invalid registration ID')
+});
+
+/**
+ * GET /api/staff/events
+ * List ALL events (including draft) for staff, including registration counts.
+ */
+router.get('/events', async (req, res, next) => {
+  try {
+    const events = await prisma.event.findMany({
+      orderBy: { startsAt: 'desc' },
+      include: {
+        registrations: {
+          select: {
+            id: true,
+            status: true,
+            checkedInAt: true
+          }
+        }
+      }
+    });
+
+    const formattedEvents = events.map((event) => {
+      const total = event.registrations.length;
+      const confirmed = event.registrations.filter((r) => r.status === 'confirmed').length;
+      const waitlisted = event.registrations.filter((r) => r.status === 'waitlisted').length;
+      const cancelled = event.registrations.filter((r) => r.status === 'cancelled').length;
+      const checkedIn = event.registrations.filter((r) => r.checkedInAt !== null).length;
+      const { registrations, ...rest } = event;
+
+      return {
+        ...rest,
+        counts: {
+          total,
+          confirmed,
+          waitlisted,
+          cancelled,
+          checkedIn,
+          spotsLeft: Math.max(0, event.capacity - confirmed)
+        }
+      };
+    });
+
+    return res.json({ events: formattedEvents });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/staff/events
+ * Organizer only: Creates a new event.
+ */
+router.post('/events', authorizeRole('organizer'), async (req, res, next) => {
+  try {
+    const validated = createEventSchema.parse(req.body);
+
+    const event = await prisma.event.create({
+      data: {
+        title: validated.title,
+        description: validated.description,
+        venue: validated.venue,
+        startsAt: new Date(validated.startsAt),
+        endsAt: new Date(validated.endsAt),
+        capacity: validated.capacity,
+        status: validated.status || 'draft'
+      }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        staffUserId: req.user.id,
+        action: 'create_event',
+        targetId: event.id,
+        details: {
+          title: event.title,
+          venue: event.venue,
+          capacity: event.capacity,
+          status: event.status
+        }
+      }
+    });
+
+    return res.status(201).json({
+      message: 'Event created successfully',
+      event
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PUT /api/staff/events/:id
+ * Organizer only: Edits an existing event.
+ * Validates: can't lower capacity below confirmed count, can't edit cancelled events.
+ */
+router.put('/events/:id', authorizeRole('organizer'), async (req, res, next) => {
+  try {
+    const eventId = req.params.id;
+    const validated = updateEventSchema.parse(req.body);
+
+    const existingEvent = await prisma.event.findUnique({
+      where: { id: eventId }
+    });
+
+    if (!existingEvent) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
+
+    if (existingEvent.status === 'cancelled') {
+      return res.status(400).json({ error: 'Cannot edit a cancelled event' });
+    }
+
+    // Check capacity against confirmed registrations
+    if (validated.capacity !== undefined) {
+      const confirmedCount = await prisma.registration.count({
+        where: {
+          eventId,
+          status: 'confirmed'
+        }
+      });
+
+      if (validated.capacity < confirmedCount) {
+        return res.status(400).json({
+          error: `Capacity (${validated.capacity}) cannot be lower than current confirmed registrations (${confirmedCount})`
+        });
+      }
+    }
+
+    // Check dates if only one is updated
+    const finalStartsAt = validated.startsAt ? new Date(validated.startsAt) : existingEvent.startsAt;
+    const finalEndsAt = validated.endsAt ? new Date(validated.endsAt) : existingEvent.endsAt;
+    if (finalStartsAt >= finalEndsAt) {
+      return res.status(400).json({ error: 'startsAt must be before endsAt' });
+    }
+
+    const updatedEvent = await prisma.event.update({
+      where: { id: eventId },
+      data: {
+        ...(validated.title && { title: validated.title }),
+        ...(validated.description !== undefined && { description: validated.description }),
+        ...(validated.venue && { venue: validated.venue }),
+        ...(validated.startsAt && { startsAt: new Date(validated.startsAt) }),
+        ...(validated.endsAt && { endsAt: new Date(validated.endsAt) }),
+        ...(validated.capacity !== undefined && { capacity: validated.capacity }),
+        ...(validated.status && { status: validated.status })
+      }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        staffUserId: req.user.id,
+        action: 'edit_event',
+        targetId: updatedEvent.id,
+        details: validated
+      }
+    });
+
+    return res.json({
+      message: 'Event updated successfully',
+      event: updatedEvent
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PATCH /api/staff/events/:id/status
+ * Organizer only: Changes event status (draft, published, closed, cancelled).
+ */
+router.patch('/events/:id/status', authorizeRole('organizer'), async (req, res, next) => {
+  try {
+    const eventId = req.params.id;
+    const { status: newStatus } = statusSchema.parse(req.body);
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId }
+    });
+
+    if (!event) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
+
+    if (event.status === 'cancelled') {
+      return res.status(400).json({ error: 'Cannot change status of a cancelled event' });
+    }
+
+    // Determine audit action
+    let action = 'edit_event';
+    if (newStatus === 'cancelled') action = 'close_event';
+    else if (newStatus === 'closed') action = 'close_event';
+
+    const updatedEvent = await prisma.event.update({
+      where: { id: eventId },
+      data: { status: newStatus }
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        staffUserId: req.user.id,
+        action,
+        targetId: eventId,
+        details: {
+          previousStatus: event.status,
+          newStatus
+        }
+      }
+    });
+
+    return res.json({
+      message: `Event status updated to ${newStatus}`,
+      event: updatedEvent
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/staff/events/:id/registrations
+ * Lists registrations for an event with search filtering and summary statistics.
+ */
+router.get('/events/:id/registrations', async (req, res, next) => {
+  try {
+    const eventId = req.params.id;
+    const { search } = req.query;
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId }
+    });
+
+    if (!event) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
+
+    const whereClause = {
+      eventId
+    };
+
+    if (search && typeof search === 'string' && search.trim()) {
+      const term = search.trim();
+      whereClause.OR = [
+        { fullName: { contains: term, mode: 'insensitive' } },
+        { ticketCode: { contains: term, mode: 'insensitive' } },
+        { email: { contains: term, mode: 'insensitive' } },
+        { mobile: { contains: term, mode: 'insensitive' } }
+      ];
+    }
+
+    const registrations = await prisma.registration.findMany({
+      where: whereClause,
+      include: {
+        checkedInByUser: {
+          select: {
+            id: true,
+            name: true,
+            username: true
+          }
+        }
+      },
+      orderBy: [
+        { status: 'asc' },
+        { waitlistPosition: 'asc' },
+        { registeredAt: 'desc' }
+      ]
+    });
+
+    // Summary counts for the entire event regardless of current search filter
+    const allRegistrations = await prisma.registration.findMany({
+      where: { eventId },
+      select: { status: true, checkedInAt: true }
+    });
+
+    const summary = {
+      total: allRegistrations.length,
+      confirmed: allRegistrations.filter((r) => r.status === 'confirmed').length,
+      waitlisted: allRegistrations.filter((r) => r.status === 'waitlisted').length,
+      cancelled: allRegistrations.filter((r) => r.status === 'cancelled').length,
+      checkedIn: allRegistrations.filter((r) => r.checkedInAt !== null).length,
+      spotsLeft: Math.max(0, event.capacity - allRegistrations.filter((r) => r.status === 'confirmed').length)
+    };
+
+    return res.json({
+      registrations,
+      summary
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/staff/events/:id/registrations/csv
+ * Exports event registrations as CSV with UTF-8 BOM for Microsoft Excel compatibility.
+ */
+router.get('/events/:id/registrations/csv', async (req, res, next) => {
+  try {
+    const eventId = req.params.id;
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+      include: {
+        registrations: {
+          include: {
+            checkedInByUser: {
+              select: { name: true }
+            }
+          },
+          orderBy: { registeredAt: 'asc' }
+        }
+      }
+    });
+
+    if (!event) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
+
+    const headers = [
+      'Ticket Code',
+      'Full Name',
+      'Email',
+      'Mobile',
+      'Status',
+      'Waitlist Position',
+      'Registered At',
+      'Checked In At',
+      'Checked In By'
+    ];
+
+    const rows = event.registrations.map((r) => [
+      escapeCSV(r.ticketCode),
+      escapeCSV(r.fullName),
+      escapeCSV(r.email),
+      escapeCSV(r.mobile),
+      escapeCSV(r.status),
+      escapeCSV(r.waitlistPosition || ''),
+      escapeCSV(r.registeredAt ? r.registeredAt.toISOString() : ''),
+      escapeCSV(r.checkedInAt ? r.checkedInAt.toISOString() : ''),
+      escapeCSV(r.checkedInByUser?.name || '')
+    ]);
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+
+    const filename = `registrations-${event.title.replace(/[^a-zA-Z0-9-_]/g, '_')}.csv`;
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+    // \uFEFF is UTF-8 Byte Order Mark for Excel
+    return res.send('\uFEFF' + csvContent);
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/staff/events/:id/checkin
+ * Checks in an attendee by ticketCode.
+ * Returns one of 4 results:
+ *  - checked_in (green)
+ *  - already_checked_in (yellow with time)
+ *  - on_waitlist (blue)
+ *  - invalid_ticket (red)
+ * Uses Prisma transaction with race condition safety (UPDATE WHERE checked_in_at IS NULL).
+ */
+router.post('/events/:id/checkin', async (req, res, next) => {
+  try {
+    const eventId = req.params.id;
+    const { ticketCode } = checkInSchema.parse(req.body);
+
+    const checkInResult = await prisma.$transaction(async (tx) => {
+      // Find registration for this specific event
+      const reg = await tx.registration.findFirst({
+        where: {
+          eventId,
+          ticketCode: ticketCode.trim()
+        },
+        include: {
+          checkedInByUser: {
+            select: { id: true, name: true, username: true }
+          }
+        }
+      });
+
+      // Result 1: invalid_ticket (red)
+      if (!reg) {
+        return {
+          result: 'invalid_ticket',
+          color: 'red',
+          message: 'Ticket not found for this event'
+        };
+      }
+
+      // Check if cancelled
+      if (reg.status === 'cancelled') {
+        return {
+          result: 'invalid_ticket',
+          color: 'red',
+          message: 'Registration was cancelled',
+          registration: reg
+        };
+      }
+
+      // Result 2: on_waitlist (blue)
+      if (reg.status === 'waitlisted') {
+        return {
+          result: 'on_waitlist',
+          color: 'blue',
+          message: `Attendee is on waitlist (Position #${reg.waitlistPosition || '?'})`,
+          registration: reg
+        };
+      }
+
+      // Result 3: already_checked_in (yellow)
+      if (reg.checkedInAt !== null) {
+        return {
+          result: 'already_checked_in',
+          color: 'yellow',
+          message: `Attendee already checked in at ${reg.checkedInAt.toISOString()}`,
+          checkedInAt: reg.checkedInAt,
+          checkedInBy: reg.checkedInByUser?.name || 'Staff',
+          registration: reg
+        };
+      }
+
+      // Race condition safe check-in: atomically update where checkedInAt is still NULL
+      const updateCount = await tx.registration.updateMany({
+        where: {
+          id: reg.id,
+          checkedInAt: null
+        },
+        data: {
+          checkedInAt: new Date(),
+          checkedInBy: req.user.id
+        }
+      });
+
+      if (updateCount.count === 0) {
+        // Another concurrent request checked them in
+        const reloaded = await tx.registration.findUnique({
+          where: { id: reg.id },
+          include: {
+            checkedInByUser: { select: { id: true, name: true, username: true } }
+          }
+        });
+
+        return {
+          result: 'already_checked_in',
+          color: 'yellow',
+          message: `Attendee was just checked in at ${reloaded.checkedInAt.toISOString()}`,
+          checkedInAt: reloaded.checkedInAt,
+          checkedInBy: reloaded.checkedInByUser?.name || 'Staff',
+          registration: reloaded
+        };
+      }
+
+      // Result 4: checked_in (green)
+      const freshRegistration = await tx.registration.findUnique({
+        where: { id: reg.id },
+        include: {
+          checkedInByUser: {
+            select: { id: true, name: true, username: true }
+          }
+        }
+      });
+
+      await tx.auditLog.create({
+        data: {
+          staffUserId: req.user.id,
+          action: 'check_in',
+          targetId: reg.id,
+          details: {
+            ticketCode: reg.ticketCode,
+            fullName: reg.fullName,
+            eventId
+          }
+        }
+      });
+
+      return {
+        result: 'checked_in',
+        color: 'green',
+        message: 'Attendee successfully checked in!',
+        checkedInAt: freshRegistration.checkedInAt,
+        registration: freshRegistration
+      };
+    });
+
+    const statusCodes = {
+      checked_in: 200,
+      already_checked_in: 200,
+      on_waitlist: 200,
+      invalid_ticket: 404
+    };
+
+    return res.status(statusCodes[checkInResult.result] || 200).json(checkInResult);
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/staff/events/:id/undo-checkin
+ * Undoes a check-in for a registration, resetting checkedInAt and checkedInBy.
+ */
+router.post('/events/:id/undo-checkin', async (req, res, next) => {
+  try {
+    const eventId = req.params.id;
+    const { registrationId } = undoCheckInSchema.parse(req.body);
+
+    const reg = await prisma.registration.findFirst({
+      where: {
+        id: registrationId,
+        eventId
+      }
+    });
+
+    if (!reg) {
+      return res.status(404).json({ error: 'Registration not found for this event' });
+    }
+
+    if (!reg.checkedInAt) {
+      return res.status(400).json({ error: 'Registration is not currently checked in' });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const resReg = await tx.registration.update({
+        where: { id: registrationId },
+        data: {
+          checkedInAt: null,
+          checkedInBy: null
+        }
+      });
+
+      await tx.auditLog.create({
+        data: {
+          staffUserId: req.user.id,
+          action: 'undo_check_in',
+          targetId: registrationId,
+          details: {
+            ticketCode: reg.ticketCode,
+            fullName: reg.fullName,
+            eventId
+          }
+        }
+      });
+
+      return resReg;
+    });
+
+    return res.json({
+      message: 'Check-in undone successfully',
+      registration: updated
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PATCH /api/staff/registrations/:id/cancel
+ * Cancels a registration. Cannot cancel if already checked in.
+ * If confirmed, auto-promotes the first waitlisted person and adjusts waitlist positions.
+ */
+router.patch('/registrations/:id/cancel', async (req, res, next) => {
+  try {
+    const registrationId = req.params.id;
+
+    const registration = await prisma.registration.findUnique({
+      where: { id: registrationId },
+      include: { event: true }
+    });
+
+    if (!registration) {
+      return res.status(404).json({ error: 'Registration not found' });
+    }
+
+    if (registration.status === 'cancelled') {
+      return res.status(400).json({ error: 'Registration is already cancelled' });
+    }
+
+    if (registration.checkedInAt !== null) {
+      return res.status(400).json({
+        error: 'Cannot cancel registration: attendee has already checked in'
+      });
+    }
+
+    let promotedRegistration = null;
+
+    const result = await prisma.$transaction(async (tx) => {
+      // 1. Cancel the registration
+      const cancelled = await tx.registration.update({
+        where: { id: registrationId },
+        data: {
+          status: 'cancelled',
+          cancelledAt: new Date(),
+          waitlistPosition: null
+        }
+      });
+
+      // Log cancellation audit
+      await tx.auditLog.create({
+        data: {
+          staffUserId: req.user.id,
+          action: 'cancel_reg',
+          targetId: registrationId,
+          details: {
+            ticketCode: registration.ticketCode,
+            fullName: registration.fullName,
+            eventId: registration.eventId,
+            previousStatus: registration.status
+          }
+        }
+      });
+
+      // 2. If cancelled attendee was confirmed, promote first waitlisted attendee
+      if (registration.status === 'confirmed') {
+        const nextInLine = await tx.registration.findFirst({
+          where: {
+            eventId: registration.eventId,
+            status: 'waitlisted'
+          },
+          orderBy: [
+            { waitlistPosition: 'asc' },
+            { registeredAt: 'asc' }
+          ]
+        });
+
+        if (nextInLine) {
+          promotedRegistration = await tx.registration.update({
+            where: { id: nextInLine.id },
+            data: {
+              status: 'confirmed',
+              waitlistPosition: null
+            }
+          });
+
+          await tx.auditLog.create({
+            data: {
+              staffUserId: req.user.id,
+              action: 'promote',
+              targetId: nextInLine.id,
+              details: {
+                reason: 'auto_promotion_on_cancellation',
+                replacedRegistrationId: registrationId,
+                ticketCode: nextInLine.ticketCode
+              }
+            }
+          });
+        }
+      }
+
+      // 3. Re-index remaining waitlisted attendees
+      await reindexWaitlist(tx, registration.eventId);
+
+      return { cancelled, promotedRegistration };
+    });
+
+    // Send promotion email outside the transaction asynchronously
+    if (result.promotedRegistration) {
+      sendPromotionEmail(
+        result.promotedRegistration,
+        registration.event,
+        result.promotedRegistration.ticketCode
+      ).catch((err) => {
+        console.error('[Promotion Email Error]', err.message);
+      });
+    }
+
+    return res.json({
+      message: 'Registration cancelled successfully',
+      cancelledRegistration: result.cancelled,
+      autoPromotedRegistration: result.promotedRegistration
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/staff/registrations/:id/promote
+ * Promotes a waitlisted attendee to confirmed, adjusts remaining waitlist positions,
+ * sends promotion email, and logs audit.
+ */
+router.post('/registrations/:id/promote', async (req, res, next) => {
+  try {
+    const registrationId = req.params.id;
+
+    const registration = await prisma.registration.findUnique({
+      where: { id: registrationId },
+      include: { event: true }
+    });
+
+    if (!registration) {
+      return res.status(404).json({ error: 'Registration not found' });
+    }
+
+    if (registration.status !== 'waitlisted') {
+      return res.status(400).json({
+        error: `Cannot promote registration with status "${registration.status}". Only waitlisted attendees can be promoted.`
+      });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const promoted = await tx.registration.update({
+        where: { id: registrationId },
+        data: {
+          status: 'confirmed',
+          waitlistPosition: null
+        }
+      });
+
+      await tx.auditLog.create({
+        data: {
+          staffUserId: req.user.id,
+          action: 'promote',
+          targetId: registrationId,
+          details: {
+            ticketCode: registration.ticketCode,
+            fullName: registration.fullName,
+            eventId: registration.eventId,
+            previousWaitlistPosition: registration.waitlistPosition
+          }
+        }
+      });
+
+      // Re-index remaining waitlisted attendees
+      await reindexWaitlist(tx, registration.eventId);
+
+      return promoted;
+    });
+
+    // Send promotion email
+    sendPromotionEmail(updated, registration.event, updated.ticketCode).catch((err) => {
+      console.error('[Manual Promotion Email Error]', err.message);
+    });
+
+    return res.json({
+      message: 'Attendee successfully promoted to confirmed status',
+      registration: updated
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/staff/dashboard
+ * Returns stats for each event: total registered, confirmed, waitlisted, checked in, capacity.
+ */
+router.get('/dashboard', async (req, res, next) => {
+  try {
+    const events = await prisma.event.findMany({
+      orderBy: { startsAt: 'desc' },
+      include: {
+        registrations: {
+          select: {
+            id: true,
+            status: true,
+            checkedInAt: true
+          }
+        }
+      }
+    });
+
+    let overallTotal = 0;
+    let overallConfirmed = 0;
+    let overallWaitlisted = 0;
+    let overallCheckedIn = 0;
+
+    const eventStats = events.map((event) => {
+      const total = event.registrations.length;
+      const confirmed = event.registrations.filter((r) => r.status === 'confirmed').length;
+      const waitlisted = event.registrations.filter((r) => r.status === 'waitlisted').length;
+      const checkedIn = event.registrations.filter((r) => r.checkedInAt !== null).length;
+      const spotsLeft = Math.max(0, event.capacity - confirmed);
+
+      overallTotal += total;
+      overallConfirmed += confirmed;
+      overallWaitlisted += waitlisted;
+      overallCheckedIn += checkedIn;
+
+      return {
+        id: event.id,
+        title: event.title,
+        venue: event.venue,
+        status: event.status,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        capacity: event.capacity,
+        totalRegistered: total,
+        confirmed,
+        waitlisted,
+        checkedIn,
+        spotsLeft
+      };
+    });
+
+    return res.json({
+      summary: {
+        totalEvents: events.length,
+        totalRegistered: overallTotal,
+        totalConfirmed: overallConfirmed,
+        totalWaitlisted: overallWaitlisted,
+        totalCheckedIn: overallCheckedIn
+      },
+      events: eventStats
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * GET /api/staff/audit-logs
+ * Returns audit logs with staff user details, ordered by createdAt desc.
+ */
+router.get('/audit-logs', async (req, res, next) => {
+  try {
+    const limit = parseInt(req.query.limit || '100', 10);
+    const logs = await prisma.auditLog.findMany({
+      take: Math.min(limit, 500),
+      orderBy: { createdAt: 'desc' },
+      include: {
+        staffUser: {
+          select: {
+            id: true,
+            name: true,
+            username: true,
+            role: true
+          }
+        }
+      }
+    });
+
+    return res.json({ logs });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;
