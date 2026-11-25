@@ -16,6 +16,48 @@ function escapeHtml(str = '') {
 }
 
 /**
+ * Sends an email via Resend HTTP API.
+ * @returns {Promise<Object|null>}
+ */
+async function sendViaResend({ to, subject, html, text, attachments = [] }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const fromAddress = process.env.MAIL_FROM || 'Event Management System <onboarding@resend.dev>';
+
+  const body = {
+    from: fromAddress,
+    to: Array.isArray(to) ? to : [to],
+    subject,
+    html,
+    text
+  };
+
+  if (attachments.length > 0) {
+    body.attachments = attachments.map(att => ({
+      filename: att.filename,
+      content: att.content // base64 string
+    }));
+  }
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(`Resend API error ${response.status}: ${JSON.stringify(errorData)}`);
+  }
+
+  const result = await response.json();
+  console.log(`[Email] Sent via Resend: ${result.id}`);
+  return result;
+}
+
+/**
  * Creates and returns a Nodemailer transporter configured with environment variables.
  * Falls back to an auto-generated Ethereal test account if real SMTP credentials are not configured.
  *
@@ -101,8 +143,6 @@ function formatDate(date) {
  */
 export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataURL) {
   try {
-    const { transporter, fromAddress } = await createTransporter();
-
     const base64Data = qrDataURL.includes(';base64,')
       ? qrDataURL.split(';base64,').pop()
       : qrDataURL;
@@ -114,12 +154,9 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
     const safeVenue = escapeHtml(event.venue);
     const safeCode = escapeHtml(ticketCode);
 
-    const mailOptions = {
-      from: `"Event Management System" <${fromAddress}>`,
-      to: `"${attendee.fullName}" <${attendee.email}>`,
-      subject: `Registration Confirmed: ${event.title}`,
-      text: `Hello ${attendee.fullName},\n\nYour registration for "${event.title}" is confirmed!\n\nTicket Code: ${ticketCode}\nVenue: ${event.venue}\nStarts: ${formattedStart}\nEnds: ${formattedEnd}\n\nPlease present your ticket code or QR code upon entry.\n\nThank you!`,
-      html: `
+    const subject = `Registration Confirmed: ${event.title}`;
+    const text = `Hello ${attendee.fullName},\n\nYour registration for "${event.title}" is confirmed!\n\nTicket Code: ${ticketCode}\nVenue: ${event.venue}\nStarts: ${formattedStart}\nEnds: ${formattedEnd}\n\nPlease present your ticket code or QR code upon entry.\n\nThank you!`;
+    const html = `
         <!DOCTYPE html>
         <html>
         <head>
@@ -136,7 +173,6 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
             .event-detail strong { color: #0f172a; }
             .ticket-section { text-align: center; margin: 28px 0 16px 0; }
             .ticket-code { display: inline-block; font-size: 24px; font-weight: 800; letter-spacing: 2px; color: #1d4ed8; background: #eff6ff; padding: 10px 24px; border-radius: 6px; margin-bottom: 20px; }
-            .qr-image { width: 220px; height: 220px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 0 auto; display: block; }
             .footer { background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 18px 28px; text-align: center; font-size: 12px; color: #64748b; }
           </style>
         </head>
@@ -159,8 +195,7 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
               <div class="ticket-section">
                 <p style="margin-bottom: 8px; color: #64748b; font-size: 14px;">Your Official Ticket Code</p>
                 <div class="ticket-code">${safeCode}</div>
-                <p style="margin-bottom: 12px; font-size: 13px; color: #475569;">Present this QR code to door staff for check-in:</p>
-                <img src="cid:ticket-qrcode" alt="QR Code Ticket" class="qr-image" />
+                <p style="margin-bottom: 12px; font-size: 13px; color: #475569;">Your QR code ticket is attached below. Present it to door staff for check-in.</p>
               </div>
             </div>
             <div class="footer">
@@ -169,7 +204,33 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
           </div>
         </body>
         </html>
-      `,
+      `;
+
+    // Use Resend API if key is configured (works on Render free tier)
+    if (process.env.RESEND_API_KEY) {
+      return await sendViaResend({
+        to: attendee.email,
+        subject,
+        html,
+        text,
+        attachments: [{
+          filename: `ticket-${ticketCode}.png`,
+          content: base64Data
+        }]
+      });
+    }
+
+    // Fallback to nodemailer (local dev / SMTP)
+    const { transporter, fromAddress } = await createTransporter();
+    const mailOptions = {
+      from: `"Event Management System" <${fromAddress}>`,
+      to: `"${attendee.fullName}" <${attendee.email}>`,
+      subject,
+      text,
+      html: html.replace(
+        'Your QR code ticket is attached below. Present it to door staff for check-in.',
+        'Present this QR code to door staff for check-in:</p><img src="cid:ticket-qrcode" alt="QR Code Ticket" style="width: 220px; height: 220px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 0 auto; display: block;" /><p>'
+      ),
       attachments: [
         {
           filename: `ticket-${ticketCode}.png`,
@@ -188,7 +249,6 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
     return info;
   } catch (error) {
     console.error(`[Email] Failed to send registration email to ${attendee.email}:`, error.message);
-    // Return null rather than crashing the registration flow
     return null;
   }
 }
@@ -203,31 +263,12 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
  */
 export async function sendPromotionEmail(attendee, event, ticketCode) {
   try {
-    const { transporter, fromAddress } = await createTransporter();
-
-    let qrAttachment = [];
-    let qrHtml = '';
-
+    let qrBase64 = null;
     try {
       const qrDataURL = await generateQRDataURL(ticketCode);
-      const base64Data = qrDataURL.includes(';base64,')
+      qrBase64 = qrDataURL.includes(';base64,')
         ? qrDataURL.split(';base64,').pop()
         : qrDataURL;
-
-      qrAttachment = [
-        {
-          filename: `ticket-${ticketCode}.png`,
-          content: base64Data,
-          encoding: 'base64',
-          cid: 'ticket-qrcode'
-        }
-      ];
-      qrHtml = `
-        <div style="text-align: center; margin-top: 20px;">
-          <p style="margin-bottom: 8px; font-size: 13px; color: #4b5563;">Your Check-in QR Code:</p>
-          <img src="cid:ticket-qrcode" alt="QR Code" style="width: 200px; height: 200px; border-radius: 8px; border: 1px solid #e5e7eb;" />
-        </div>
-      `;
     } catch (qrErr) {
       console.warn('[Email] Could not generate QR code for promotion email:', qrErr.message);
     }
@@ -235,12 +276,9 @@ export async function sendPromotionEmail(attendee, event, ticketCode) {
     const formattedStart = formatDate(event.startsAt);
     const formattedEnd = formatDate(event.endsAt);
 
-    const mailOptions = {
-      from: `"Event Management System" <${fromAddress}>`,
-      to: `"${attendee.fullName}" <${attendee.email}>`,
-      subject: `Great News! You've Been Confirmed for: ${event.title}`,
-      text: `Hello ${attendee.fullName},\n\nA spot opened up and your registration for "${event.title}" has been promoted from the waitlist to CONFIRMED!\n\nTicket Code: ${ticketCode}\nVenue: ${event.venue}\nStarts: ${formattedStart}\nEnds: ${formattedEnd}\n\nWe look forward to seeing you there!`,
-      html: `
+    const subject = `Great News! You've Been Confirmed for: ${event.title}`;
+    const text = `Hello ${attendee.fullName},\n\nA spot opened up and your registration for "${event.title}" has been promoted from the waitlist to CONFIRMED!\n\nTicket Code: ${ticketCode}\nVenue: ${event.venue}\nStarts: ${formattedStart}\nEnds: ${formattedEnd}\n\nWe look forward to seeing you there!`;
+    const html = `
         <!DOCTYPE html>
         <html>
         <head>
@@ -283,7 +321,7 @@ export async function sendPromotionEmail(attendee, event, ticketCode) {
                 <div class="ticket-code">${ticketCode}</div>
               </div>
 
-              ${qrHtml}
+              <p style="font-size: 13px; color: #6b7280; text-align: center;">Your QR code ticket is attached to this email.</p>
             </div>
             <div class="footer">
               <p>We look forward to having you! If you can no longer attend, please notify the organizers so another person can take your spot.</p>
@@ -291,7 +329,45 @@ export async function sendPromotionEmail(attendee, event, ticketCode) {
           </div>
         </body>
         </html>
-      `,
+      `;
+
+    // Use Resend API if key is configured
+    if (process.env.RESEND_API_KEY) {
+      const attachments = qrBase64
+        ? [{ filename: `ticket-${ticketCode}.png`, content: qrBase64 }]
+        : [];
+      return await sendViaResend({ to: attendee.email, subject, html, text, attachments });
+    }
+
+    // Fallback to nodemailer
+    const { transporter, fromAddress } = await createTransporter();
+
+    let qrAttachment = [];
+    let qrHtml = '';
+    if (qrBase64) {
+      qrAttachment = [{
+        filename: `ticket-${ticketCode}.png`,
+        content: qrBase64,
+        encoding: 'base64',
+        cid: 'ticket-qrcode'
+      }];
+      qrHtml = `
+        <div style="text-align: center; margin-top: 20px;">
+          <p style="margin-bottom: 8px; font-size: 13px; color: #4b5563;">Your Check-in QR Code:</p>
+          <img src="cid:ticket-qrcode" alt="QR Code" style="width: 200px; height: 200px; border-radius: 8px; border: 1px solid #e5e7eb;" />
+        </div>
+      `;
+    }
+
+    const mailOptions = {
+      from: `"Event Management System" <${fromAddress}>`,
+      to: `"${attendee.fullName}" <${attendee.email}>`,
+      subject,
+      text,
+      html: html.replace(
+        'Your QR code ticket is attached to this email.',
+        qrHtml ? `Your Check-in QR Code:</p>${qrHtml}<p>` : 'Your QR code ticket is attached to this email.'
+      ),
       attachments: qrAttachment
     };
 
