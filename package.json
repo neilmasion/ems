@@ -7,7 +7,8 @@
     "dev:client": "cd client && npm run dev",
     "build": "cd client && npm install --include=dev && npm run build && cd ../server && npm install --include=dev && npx prisma generate",
     "start": "cd server && node src/index.js",
-    "seed": "cd server && npx prisma db seed"
+    "seed": "cd server && npx prisma db seed",
+    "studio:prod": "cd server && node prisma/studio-prod.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
