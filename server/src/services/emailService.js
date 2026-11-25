@@ -16,6 +16,31 @@ function escapeHtml(str = '') {
 }
 
 /**
+ * Sends an email via a Google Apps Script Web App webhook (uses GmailApp over HTTPS).
+ * @returns {Promise<Object>}
+ */
+async function sendViaGmailWebhook({ to, subject, html, text, qrBase64, qrFilename }) {
+  const webhookUrl = process.env.GMAIL_WEBHOOK_URL;
+  const response = await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ to, subject, html, text, qrBase64, qrFilename })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Gmail webhook HTTP error ${response.status}`);
+  }
+
+  const result = await response.json().catch(() => ({ ok: true }));
+  if (result && result.ok === false) {
+    throw new Error(`Gmail webhook error: ${result.error}`);
+  }
+
+  console.log(`[Email] Sent via Gmail webhook to ${to}`);
+  return result;
+}
+
+/**
  * Sends an email via Resend HTTP API.
  * @returns {Promise<Object|null>}
  */
@@ -206,7 +231,24 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
         </html>
       `;
 
-    // Use Resend API if key is configured (works on Render free tier)
+    const inlineQrHtml = html.replace(
+      'Your QR code ticket is attached below. Present it to door staff for check-in.',
+      'Present this QR code to door staff for check-in:</p><img src="cid:ticket-qrcode" alt="QR Code Ticket" style="width: 220px; height: 220px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 0 auto; display: block;" /><p>'
+    );
+
+    // 1. Use Google Apps Script Gmail webhook if configured (free, sends from your Gmail to anyone)
+    if (process.env.GMAIL_WEBHOOK_URL) {
+      return await sendViaGmailWebhook({
+        to: attendee.email,
+        subject,
+        html: inlineQrHtml,
+        text,
+        qrBase64: base64Data,
+        qrFilename: `ticket-${ticketCode}.png`
+      });
+    }
+
+    // 2. Use Resend API if key is configured
     if (process.env.RESEND_API_KEY) {
       return await sendViaResend({
         to: attendee.email,
@@ -220,17 +262,14 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
       });
     }
 
-    // Fallback to nodemailer (local dev / SMTP)
+    // 3. Fallback to nodemailer (local dev / SMTP)
     const { transporter, fromAddress } = await createTransporter();
     const mailOptions = {
       from: `"Event Management System" <${fromAddress}>`,
       to: `"${attendee.fullName}" <${attendee.email}>`,
       subject,
       text,
-      html: html.replace(
-        'Your QR code ticket is attached below. Present it to door staff for check-in.',
-        'Present this QR code to door staff for check-in:</p><img src="cid:ticket-qrcode" alt="QR Code Ticket" style="width: 220px; height: 220px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 0 auto; display: block;" /><p>'
-      ),
+      html: inlineQrHtml,
       attachments: [
         {
           filename: `ticket-${ticketCode}.png`,
@@ -331,7 +370,26 @@ export async function sendPromotionEmail(attendee, event, ticketCode) {
         </html>
       `;
 
-    // Use Resend API if key is configured
+    const inlineQrPromoHtml = qrBase64
+      ? html.replace(
+          'Your QR code ticket is attached to this email.',
+          `Your Check-in QR Code:</p><div style="text-align: center; margin-top: 20px;"><img src="cid:ticket-qrcode" alt="QR Code" style="width: 200px; height: 200px; border-radius: 8px; border: 1px solid #e5e7eb;" /></div><p>`
+        )
+      : html;
+
+    // 1. Use Google Apps Script Gmail webhook if configured
+    if (process.env.GMAIL_WEBHOOK_URL) {
+      return await sendViaGmailWebhook({
+        to: attendee.email,
+        subject,
+        html: inlineQrPromoHtml,
+        text,
+        qrBase64,
+        qrFilename: `ticket-${ticketCode}.png`
+      });
+    }
+
+    // 2. Use Resend API if key is configured
     if (process.env.RESEND_API_KEY) {
       const attachments = qrBase64
         ? [{ filename: `ticket-${ticketCode}.png`, content: qrBase64 }]
