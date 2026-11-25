@@ -144,13 +144,13 @@ export async function createTransporter() {
 function formatDate(date) {
   try {
     return new Date(date).toLocaleString('en-US', {
-      weekday: 'short',
-      year: 'numeric',
+      timeZone: 'Asia/Manila',
       month: 'short',
       day: 'numeric',
-      hour: '2-digit',
+      year: 'numeric',
+      hour: 'numeric',
       minute: '2-digit',
-      timeZoneName: 'short'
+      hour12: true
     });
   } catch {
     return String(date);
@@ -175,65 +175,95 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
     const formattedStart = formatDate(event.startsAt);
     const formattedEnd = formatDate(event.endsAt);
     const safeName = escapeHtml(attendee.fullName);
+    const safeEmail = escapeHtml(attendee.email);
     const safeTitle = escapeHtml(event.title);
     const safeVenue = escapeHtml(event.venue);
     const safeCode = escapeHtml(ticketCode);
 
-    const subject = `Registration Confirmed: ${event.title}`;
-    const text = `Hello ${attendee.fullName},\n\nYour registration for "${event.title}" is confirmed!\n\nTicket Code: ${ticketCode}\nVenue: ${event.venue}\nStarts: ${formattedStart}\nEnds: ${formattedEnd}\n\nPlease present your ticket code or QR code upon entry.\n\nThank you!`;
+    const subject = `Your Ticket: ${event.title} (${ticketCode})`;
+    const text = `Hello ${attendee.fullName},\n\nYour registration for "${event.title}" is confirmed!\n\nTicket Code: ${ticketCode}\nVenue: ${event.venue}\nStarts: ${formattedStart} (PHT)\nEnds: ${formattedEnd} (PHT)\n\nPlease present your ticket code or QR code upon entry.\n\nThank you!`;
     const html = `
         <!DOCTYPE html>
         <html>
         <head>
           <meta charset="utf-8">
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7fe; margin: 0; padding: 20px; }
-            .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; }
-            .header { background: #1d4ed8; color: #ffffff; padding: 28px; text-align: center; }
-            .header h1 { margin: 0 0 8px 0; font-size: 22px; font-weight: 700; }
-            .header p { margin: 0; font-size: 14px; opacity: 0.9; }
-            .content { padding: 32px 28px; color: #334155; }
-            .event-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin-bottom: 24px; }
-            .event-detail { margin: 8px 0; font-size: 15px; }
-            .event-detail strong { color: #0f172a; }
-            .ticket-section { text-align: center; margin: 28px 0 16px 0; }
-            .ticket-code { display: inline-block; font-size: 24px; font-weight: 800; letter-spacing: 2px; color: #1d4ed8; background: #eff6ff; padding: 10px 24px; border-radius: 6px; margin-bottom: 20px; }
-            .footer { background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 18px 28px; text-align: center; font-size: 12px; color: #64748b; }
-          </style>
         </head>
-        <body>
-          <div class="container">
-            <div class="header">
-              <h1>Registration Confirmed!</h1>
-              <p>We are excited to see you at the event.</p>
-            </div>
-            <div class="content">
-              <p>Hello <strong>${safeName}</strong>,</p>
-              <p>You have successfully registered for <strong>${safeTitle}</strong>.</p>
-              
-              <div class="event-card">
-                <div class="event-detail"><strong>Venue:</strong> ${safeVenue}</div>
-                <div class="event-detail"><strong>Starts:</strong> ${formattedStart}</div>
-                <div class="event-detail"><strong>Ends:</strong> ${formattedEnd}</div>
-              </div>
+        <body style="margin:0;padding:24px;background-color:#f4f7fe;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;margin:0 auto;">
+            <tr>
+              <td style="padding-bottom:14px;">
+                <p style="margin:0 0 4px 0;font-size:15px;font-weight:700;color:#0f172a;">Registration Confirmed!</p>
+                <p style="margin:0;font-size:13px;color:#64748b;">Present this ticket or QR code at the venue entrance.</p>
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <!-- Physical-Style White Event Ticket -->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#ffffff;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;">
+                  <tr>
+                    <!-- Left Main Ticket Body -->
+                    <td width="64%" valign="top" style="padding:26px 24px;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                        <tr>
+                          <td valign="top">
+                            <h1 style="margin:0 0 8px 0;font-size:21px;font-weight:900;text-transform:uppercase;letter-spacing:-0.3px;color:#020617;line-height:1.15;">
+                              ${safeTitle}
+                            </h1>
+                          </td>
+                          <td valign="top" align="right" style="padding-left:8px;white-space:nowrap;">
+                            <span style="display:inline-block;background-color:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:11px;font-weight:700;padding:3px 10px;border-radius:9999px;">
+                              &#8226; Confirmed
+                            </span>
+                          </td>
+                        </tr>
+                      </table>
 
-              <div class="ticket-section">
-                <p style="margin-bottom: 8px; color: #64748b; font-size: 14px;">Your Official Ticket Code</p>
-                <div class="ticket-code">${safeCode}</div>
-                <p style="margin-bottom: 12px; font-size: 13px; color: #475569;">Your QR code ticket is attached below. Present it to door staff for check-in.</p>
-              </div>
-            </div>
-            <div class="footer">
-              <p>This is an automated notification. Please do not reply directly to this email.</p>
-            </div>
-          </div>
+                      <div style="margin-top:12px;font-family:'Courier New',Courier,monospace;font-size:12px;color:#334155;text-transform:uppercase;letter-spacing:0.5px;line-height:1.5;">
+                        <div>${escapeHtml(formattedStart)} PHT</div>
+                        <div style="color:#475569;">${safeVenue}</div>
+                      </div>
+
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:26px;padding-top:14px;border-top:1px solid #f1f5f9;">
+                        <tr>
+                          <td valign="bottom" style="font-family:'Courier New',Courier,monospace;">
+                            <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:#0f172a;">${safeName}</div>
+                            <div style="font-size:11px;color:#64748b;">${safeEmail}</div>
+                          </td>
+                          <td valign="bottom" align="right" style="font-family:'Courier New',Courier,monospace;font-size:11px;font-weight:700;color:#0f172a;text-transform:uppercase;white-space:nowrap;">
+                            GENERAL ADMISSION &middot; FREE
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+
+                    <!-- Right White QR Stub with Dashed Perforation -->
+                    <td width="36%" valign="middle" align="center" style="padding:22px 18px;border-left:2px dashed #cbd5e1;background-color:#ffffff;text-align:center;">
+                      {{QR_BLOCK}}
+                      <div style="margin-top:8px;font-family:'Courier New',Courier,monospace;font-size:12px;font-weight:700;letter-spacing:2px;color:#0f172a;">
+                        ${safeCode}
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding-top:14px;text-align:center;font-size:11px;color:#94a3b8;">
+                EMS &middot; Cebu Local Time (UTC+8) &middot; Automated ticket notification
+              </td>
+            </tr>
+          </table>
         </body>
         </html>
       `;
 
     const inlineQrHtml = html.replace(
-      'Your QR code ticket is attached below. Present it to door staff for check-in.',
-      'Present this QR code to door staff for check-in:</p><img src="cid:ticket-qrcode" alt="QR Code Ticket" style="width: 220px; height: 220px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 0 auto; display: block;" /><p>'
+      '{{QR_BLOCK}}',
+      '<img src="cid:ticket-qrcode" alt="QR Code Ticket" width="150" height="150" style="display:block;margin:0 auto;width:150px;height:150px;" />'
+    );
+    const attachmentOnlyHtml = html.replace(
+      '{{QR_BLOCK}}',
+      '<div style="padding:18px 8px;border:1px solid #e2e8f0;border-radius:8px;font-size:11px;color:#64748b;">QR Code attached</div>'
     );
 
     // 1. Use Google Apps Script Gmail webhook if configured (free, sends from your Gmail to anyone)
@@ -253,7 +283,7 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
       return await sendViaResend({
         to: attendee.email,
         subject,
-        html,
+        html: attachmentOnlyHtml,
         text,
         attachments: [{
           filename: `ticket-${ticketCode}.png`,
