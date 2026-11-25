@@ -4,11 +4,16 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 import authRoutes from './routes/auth.js';
 import eventsRoutes from './routes/events.js';
 import staffRoutes from './routes/staff.js';
 import { errorHandler } from './middleware/errorHandler.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 app.set('trust proxy', 1);
@@ -29,7 +34,9 @@ const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
 // CORS Configuration
 app.use(
   cors({
-    origin: clientUrl,
+    origin: process.env.NODE_ENV === 'production'
+      ? true  // same-origin in production (server serves client)
+      : clientUrl,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization']
@@ -40,10 +47,10 @@ app.use(
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
-// General Rate Limiter: 100 requests per 15 minutes
+// General Rate Limiter: 200 requests per 15 minutes
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 200,
   message: { error: 'Too many requests, please try again after 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false
@@ -65,10 +72,21 @@ app.use('/api/auth', authRoutes);
 app.use('/api/events', eventsRoutes);
 app.use('/api/staff', staffRoutes);
 
-// 404 Route Handler
-app.use((req, res) => {
-  res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` });
-});
+// --- Production: serve client build ---
+if (process.env.NODE_ENV === 'production') {
+  const clientDist = path.join(__dirname, '../../client/dist');
+  app.use(express.static(clientDist, { maxAge: '30d', immutable: true }));
+  
+  // SPA fallback: serve index.html for any non-API route
+  app.get('*', (req, res) => {
+    res.sendFile(path.join(clientDist, 'index.html'));
+  });
+} else {
+  // 404 Route Handler (dev only — Vite proxy handles client routes)
+  app.use((req, res) => {
+    res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` });
+  });
+}
 
 // Global Error Handling Middleware
 app.use(errorHandler);

@@ -1,0 +1,32 @@
+databases:
+  - name: ems-db
+    plan: free
+    databaseName: ems_prod
+    user: ems_user
+
+services:
+  - type: web
+    plan: free
+    name: ems-app
+    runtime: node
+    buildCommand: npm run build
+    startCommand: cd server && npx prisma migrate deploy && npx prisma db seed && node src/index.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ems-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PORT
+        value: 10000
+      - key: MAIL_HOST
+        value: smtp.gmail.com
+      - key: MAIL_PORT
+        value: 587
+      - key: MAIL_USER
+        sync: false
+      - key: MAIL_PASS
+        sync: false
