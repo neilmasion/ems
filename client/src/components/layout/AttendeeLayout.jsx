@@ -1,11 +1,13 @@
 import React, { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Calendar, Ticket, LogIn, Menu, X, Bell } from 'lucide-react'
+import { Calendar, Ticket, LogIn, Menu, X, Sun, Moon } from 'lucide-react'
 import clsx from 'clsx'
+import { useTheme } from '../../hooks/useTheme'
 
 export const AttendeeLayout = ({ children, title }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const location = useLocation()
+  const { isDark, toggleTheme } = useTheme()
 
   const navLinks = [
     { name: 'Events', to: '/events', icon: Calendar, end: true },
@@ -35,17 +37,17 @@ export const AttendeeLayout = ({ children, title }) => {
         />
       )}
 
-      {/* Floating Blue Sidebar (matching reference dashboard layout) */}
+      {/* Floating Sidebar */}
       <aside
         className={clsx(
-          'fixed inset-y-0 left-0 z-40 w-64 bg-primary-700 text-white flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto md:m-3 md:rounded-2xl md:shadow-lg md:shadow-primary-900/15 overflow-hidden shrink-0',
+          'fixed inset-y-0 left-0 z-40 w-52 bg-white text-slate-900 border-r md:border border-slate-200/80 flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto md:m-3 md:rounded-2xl md:shadow-sm overflow-hidden shrink-0',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
         {/* Brand / Logo */}
-        <div className="h-16 flex items-center justify-between px-6 border-b border-white/15">
-          <Link to="/" className="flex items-center group">
-            <span className="text-xl font-extrabold tracking-tight text-white block leading-none">
+        <div className="h-16 flex items-center justify-between px-3 border-b border-slate-100">
+          <Link to="/" className="flex items-center group pl-4">
+            <span className="text-xl font-extrabold tracking-tight text-primary-700 dark:text-white block leading-none">
               convene
             </span>
           </Link>
@@ -53,7 +55,7 @@ export const AttendeeLayout = ({ children, title }) => {
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="md:hidden p-1.5 rounded-lg text-primary-100 hover:text-white hover:bg-white/10 focus:outline-none"
+            className="md:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/10 dark:hover:text-white focus:outline-none"
             aria-label="Close sidebar"
           >
             <X className="w-5 h-5" />
@@ -61,7 +63,7 @@ export const AttendeeLayout = ({ children, title }) => {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
+        <nav className="flex-1 px-3 py-6 space-y-1.5 overflow-y-auto">
           {navLinks.map((item) => {
             const Icon = item.icon
             return (
@@ -74,8 +76,8 @@ export const AttendeeLayout = ({ children, title }) => {
                   clsx(
                     'flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
                     isActive
-                      ? 'bg-white text-primary-700 shadow-sm font-semibold'
-                      : 'text-primary-100 hover:bg-white/10 hover:text-white'
+                      ? 'bg-primary-50 text-primary-700 font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/5 dark:hover:text-white'
                   )
                 }
               >
@@ -87,11 +89,11 @@ export const AttendeeLayout = ({ children, title }) => {
         </nav>
 
         {/* Bottom Staff Portal Link */}
-        <div className="p-4 border-t border-white/15 bg-primary-900/25">
+        <div className="p-4 border-t border-slate-100">
           <Link
             to="/staff/login"
             onClick={() => setSidebarOpen(false)}
-            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold text-primary-100 hover:bg-white/15 hover:text-white transition-all"
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/5 dark:hover:text-white transition-all"
           >
             <LogIn className="w-4 h-4 shrink-0" />
             <span>Staff Portal</span>
@@ -118,13 +120,15 @@ export const AttendeeLayout = ({ children, title }) => {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <Link
-              to="/staff/login"
-              className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-primary-600 shadow-xs transition-colors"
-              title="Staff Portal"
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-primary-600 shadow-xs transition-colors cursor-pointer"
+              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             >
-              <Bell className="w-4 h-4" />
-            </Link>
+              {isDark ? <Sun className="w-4 h-4 text-white" /> : <Moon className="w-4 h-4" />}
+            </button>
           </div>
         </header>
 

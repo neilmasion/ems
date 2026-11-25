@@ -1,8 +1,9 @@
 import { Router } from 'express';
+import crypto from 'crypto';
 import { z } from 'zod';
 import { prisma } from '../prisma.js';
 import { authenticateToken, authorizeRole } from '../middleware/auth.js';
-import { sendPromotionEmail } from '../services/emailService.js';
+import { sendPromotionEmail, sendStaffInviteEmail } from '../services/emailService.js';
 
 const router = Router();
 
@@ -932,6 +933,192 @@ router.get('/audit-logs', async (req, res, next) => {
     });
 
     return res.json({ logs });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const inviteStaffSchema = z.object({
+  email: z
+    .string({ required_error: 'Gmail address is required' })
+    .trim()
+    .toLowerCase()
+    .email('Invalid email address')
+    .regex(/^[^@\s]+@gmail\.com$/i, 'Only @gmail.com addresses are allowed'),
+  role: z.enum(['door_staff', 'organizer']).default('door_staff')
+});
+
+/**
+ * GET /api/staff/users
+ * Organizer only: Lists all staff accounts and pending/recent invitations.
+ */
+router.get('/users', authorizeRole('organizer'), async (req, res, next) => {
+  try {
+    const [users, invites] = await Promise.all([
+      prisma.staffUser.findMany({
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          email: true,
+          role: true,
+          createdAt: true
+        }
+      }),
+      prisma.staffInvite.findMany({
+        where: { acceptedAt: null },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          inviter: {
+            select: { name: true, username: true }
+          }
+        }
+      })
+    ]);
+
+    return res.json({ users, invites });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/staff/invites
+ * Organizer only: Creates a single-use Gmail staff invitation and emails the setup link.
+ */
+router.post('/invites', authorizeRole('organizer'), async (req, res, next) => {
+  try {
+    const { email, role } = inviteStaffSchema.parse(req.body);
+
+    const existingUser = await prisma.staffUser.findUnique({
+      where: { email }
+    });
+    if (existingUser) {
+      return res.status(409).json({ error: `A staff account with ${email} already exists.` });
+    }
+
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // 48 hours
+
+    // Replace any unaccepted previous invite for the same Gmail
+    const invite = await prisma.$transaction(async (tx) => {
+      await tx.staffInvite.deleteMany({
+        where: {
+          email,
+          acceptedAt: null
+        }
+      });
+
+      return tx.staffInvite.create({
+        data: {
+          email,
+          role,
+          token,
+          invitedBy: req.user.id,
+          expiresAt
+        }
+      });
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        staffUserId: req.user.id,
+        action: 'invite_staff',
+        targetId: invite.id,
+        details: { email, role }
+      }
+    });
+
+    const clientOrigin = process.env.CLIENT_URL || req.headers.origin || 'http://localhost:5173';
+    const inviteUrl = `${clientOrigin.replace(/\/$/, '')}/staff/accept-invite?token=${token}`;
+
+    const inviter = await prisma.staffUser.findUnique({
+      where: { id: req.user.id },
+      select: { name: true, username: true }
+    });
+
+    const emailResult = await sendStaffInviteEmail({
+      email,
+      role,
+      inviterName: inviter?.name || inviter?.username || 'Organizer',
+      inviteUrl,
+      expiresAt
+    });
+
+    return res.status(201).json({
+      message: emailResult.sent
+        ? `Invitation sent to ${email}`
+        : `Invite created for ${email} (email delivery unavailable—copy the invite link below)`,
+      invite,
+      inviteUrl,
+      emailSent: emailResult.sent,
+      previewUrl: emailResult.previewUrl || null
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * DELETE /api/staff/invites/:id
+ * Organizer only: Revokes a pending staff invitation.
+ */
+router.delete('/invites/:id', authorizeRole('organizer'), async (req, res, next) => {
+  try {
+    const invite = await prisma.staffInvite.findUnique({
+      where: { id: req.params.id }
+    });
+
+    if (!invite) {
+      return res.status(404).json({ error: 'Invitation not found' });
+    }
+    if (invite.acceptedAt) {
+      return res.status(400).json({ error: 'Cannot revoke an already accepted invitation' });
+    }
+
+    await prisma.staffInvite.delete({
+      where: { id: invite.id }
+    });
+
+    return res.json({ message: 'Invitation revoked' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * DELETE /api/staff/users/:id
+ * Organizer only: Removes a staff user (cannot delete self or the last organizer).
+ */
+router.delete('/users/:id', authorizeRole('organizer'), async (req, res, next) => {
+  try {
+    const targetId = req.params.id;
+    if (targetId === req.user.id) {
+      return res.status(400).json({ error: 'You cannot delete your own account' });
+    }
+
+    const target = await prisma.staffUser.findUnique({
+      where: { id: targetId }
+    });
+    if (!target) {
+      return res.status(404).json({ error: 'Staff user not found' });
+    }
+
+    if (target.role === 'organizer') {
+      const organizerCount = await prisma.staffUser.count({
+        where: { role: 'organizer' }
+      });
+      if (organizerCount <= 1) {
+        return res.status(400).json({ error: 'Cannot remove the last organizer account' });
+      }
+    }
+
+    await prisma.staffUser.delete({
+      where: { id: targetId }
+    });
+
+    return res.json({ message: 'Staff account removed' });
   } catch (error) {
     next(error);
   }

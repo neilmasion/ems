@@ -4,16 +4,19 @@ import { useQuery } from '@tanstack/react-query'
 import { Search, Calendar, MapPin, Users, ArrowRight, LayoutGrid, List } from 'lucide-react'
 import { getEvents } from '../../lib/api'
 import { formatManilaRange, formatManila } from '../../lib/date'
+import { matchesLocation } from '../../lib/location'
 import AttendeeLayout from '../../components/layout/AttendeeLayout'
 import Badge from '../../components/ui/Badge'
 import Card from '../../components/ui/Card'
 import Input from '../../components/ui/Input'
+import LocationPicker from '../../components/ui/LocationPicker'
 import clsx from 'clsx'
 
 export const EventList = () => {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '')
+  const [selectedLocation, setSelectedLocation] = useState(() => searchParams.get('location') || '')
   const [debouncedSearch, setDebouncedSearch] = useState(searchTerm)
   const [selectedFilter, setSelectedFilter] = useState('all') // 'all' | 'ongoing' | 'upcoming' | 'past'
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'list'
@@ -22,6 +25,14 @@ export const EventList = () => {
     const timer = setTimeout(() => setDebouncedSearch(searchTerm), 200)
     return () => clearTimeout(timer)
   }, [searchTerm])
+
+  // Sync URL query params when search or location changes
+  useEffect(() => {
+    const params = new URLSearchParams()
+    if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim())
+    if (selectedLocation.trim()) params.set('location', selectedLocation.trim())
+    setSearchParams(params, { replace: true })
+  }, [debouncedSearch, selectedLocation, setSearchParams])
 
   // Fetch published events using TanStack Query
   const { data, isLoading, isError, refetch } = useQuery({
@@ -52,18 +63,15 @@ export const EventList = () => {
         event.venue?.toLowerCase().includes(debouncedSearch.toLowerCase())
 
       if (!matchesSearch) return false
+      if (!matchesLocation(event.venue, selectedLocation)) return false
 
       // Date filtering
       const start = (event.startsAt || event.startDate) ? new Date(event.startsAt || event.startDate) : null
       const end = (event.endsAt || event.endDate) ? new Date(event.endsAt || event.endDate) : null
 
-      if (selectedFilter === 'ongoing') {
-        if (!start) return false
-        return start <= now && (!end || end >= now)
-      }
       if (selectedFilter === 'upcoming') {
-        if (!start) return false
-        return start > now
+        if (!end && !start) return false
+        return (end || start) >= now
       }
       if (selectedFilter === 'past') {
         if (!end && !start) return false
@@ -73,7 +81,7 @@ export const EventList = () => {
 
       return true
     })
-  }, [events, debouncedSearch, selectedFilter])
+  }, [events, debouncedSearch, selectedLocation, selectedFilter])
 
   // Helper to compute event capacity & spots left
   const getCapacityInfo = (event) => {
@@ -109,17 +117,16 @@ export const EventList = () => {
   // Compute counts per filter tab
   const counts = useMemo(() => {
     const now = new Date()
-    let ongoing = 0
     let upcoming = 0
     let past = 0
     for (const ev of events) {
       const start = (ev.startsAt || ev.startDate) ? new Date(ev.startsAt || ev.startDate) : null
       const end = (ev.endsAt || ev.endDate) ? new Date(ev.endsAt || ev.endDate) : null
-      if (start && end && start <= now && end >= now) ongoing++
-      else if (start && start > now) upcoming++
-      else if ((end || start) && (end || start) < now) past++
+      const eventEnd = end || start
+      if (eventEnd && eventEnd < now) past++
+      else if (eventEnd) upcoming++
     }
-    return { all: events.length, ongoing, upcoming, past }
+    return { all: events.length, upcoming, past }
   }, [events])
 
   return (
@@ -130,7 +137,6 @@ export const EventList = () => {
         <div className="inline-flex items-center gap-1 bg-white p-1 rounded-full border border-blue-100 shadow-xs overflow-x-auto self-start max-w-full">
           {[
             { id: 'all', label: `All (${counts.all})` },
-            { id: 'ongoing', label: `Ongoing (${counts.ongoing})` },
             { id: 'upcoming', label: `Upcoming (${counts.upcoming})` },
             { id: 'past', label: `Past (${counts.past})` }
           ].map((tab) => (
@@ -150,7 +156,7 @@ export const EventList = () => {
           ))}
         </div>
 
-        {/* Right Controls: Search, View Toggle, Primary CTA */}
+        {/* Right Controls: Search, Location Filter, View Toggle */}
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
           <div className="relative flex-1 sm:w-56">
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -162,6 +168,15 @@ export const EventList = () => {
               className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-full text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 shadow-xs"
             />
           </div>
+
+          <LocationPicker
+            value={selectedLocation}
+            onChange={setSelectedLocation}
+            events={events}
+            placeholder="All Locations"
+            variant="toolbar"
+            align="right"
+          />
 
           <div className="inline-flex items-center bg-white border border-gray-200 rounded-full p-0.5 shadow-xs">
             <button
@@ -234,16 +249,24 @@ export const EventList = () => {
           </div>
           <h3 className="text-lg font-bold text-gray-900">No events found</h3>
           <p className="text-sm text-gray-500 max-w-sm mx-auto mt-1 mb-6">
-            {searchTerm
-              ? `No events match "${searchTerm}". Try adjusting your search or filter.`
+            {searchTerm || selectedLocation
+              ? `No events match ${[
+                  searchTerm ? `"${searchTerm}"` : '',
+                  selectedLocation ? `in "${selectedLocation}"` : ''
+                ]
+                  .filter(Boolean)
+                  .join(' ')}. Try adjusting your search or location.`
               : 'There are currently no events listed in this category.'}
           </p>
-          {searchTerm && (
+          {(searchTerm || selectedLocation) && (
             <button
-              onClick={() => setSearchTerm('')}
-              className="text-sm font-medium text-primary-600 hover:text-primary-700 underline"
+              onClick={() => {
+                setSearchTerm('')
+                setSelectedLocation('')
+              }}
+              className="text-sm font-medium text-primary-600 hover:text-primary-700 underline cursor-pointer"
             >
-              Clear search filter
+              Clear filters
             </button>
           )}
         </div>
@@ -269,11 +292,11 @@ export const EventList = () => {
                   </h3>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-slate-600 tabular-nums">
                     <span className="inline-flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-primary-600 shrink-0" />
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
                       {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy · h:mm a')}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
                       {event.venue || 'TBA'}
                     </span>
                   </div>
@@ -295,7 +318,7 @@ export const EventList = () => {
                   <span
                     className={clsx(
                       'inline-flex items-center gap-1 text-xs font-semibold',
-                      isPast ? 'text-slate-400' : 'text-primary-600'
+                      isPast ? 'text-slate-400' : 'text-primary-600 dark:text-white'
                     )}
                   >
                     {isPast ? 'Registration Closed' : isFull ? 'Details' : 'Register'}
@@ -376,14 +399,14 @@ export const EventList = () => {
 
                     <div className="space-y-1 text-xs text-slate-600">
                       <div className="flex items-center gap-2 tabular-nums">
-                        <Calendar className="w-3.5 h-3.5 text-primary-600 shrink-0" />
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">
                           {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy · h:mm a')}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">{event.venue || 'TBA'}</span>
                       </div>
                     </div>
@@ -395,7 +418,7 @@ export const EventList = () => {
                       'mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold',
                       isPast
                         ? 'text-slate-400'
-                        : 'text-primary-600 group-hover:text-primary-700'
+                        : 'text-primary-600 group-hover:text-primary-700 dark:text-white dark:group-hover:text-white'
                     )}
                   >
                     <span>{isPast ? 'Registration Closed' : isFull ? 'View Details' : 'Register Now'}</span>

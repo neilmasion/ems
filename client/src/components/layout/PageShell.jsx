@@ -1,11 +1,13 @@
 import React, { useState } from 'react'
-import { Menu, Bell, User } from 'lucide-react'
+import { Menu, Sun, Moon, User } from 'lucide-react'
 import Sidebar from './Sidebar'
 import { useAuth } from '../../context/AuthContext'
+import { useTheme } from '../../hooks/useTheme'
 
 export const PageShell = ({ title, subtitle, action, children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const { user } = useAuth()
+  const { isDark, toggleTheme } = useTheme()
 
   return (
     <div className="h-screen overflow-hidden bg-[#f4f7fe] flex">
@@ -42,6 +44,16 @@ export const PageShell = ({ title, subtitle, action, children }) => {
 
           <div className="flex items-center gap-3">
             {action && <div>{action}</div>}
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-primary-600 shadow-xs transition-colors cursor-pointer"
+              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            >
+              {isDark ? <Sun className="w-4 h-4 text-white" /> : <Moon className="w-4 h-4" />}
+            </button>
 
             <div className="h-6 w-px bg-gray-200 hidden sm:block" />
 

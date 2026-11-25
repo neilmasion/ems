@@ -74,16 +74,6 @@ async function main() {
       description: 'Intensive bootcamp exploring AI, machine learning, and LLMs for enterprise applications.'
     },
     {
-      title: 'Cebu Open Source Hackathon',
-      venue: 'IT Park Cebu, Skyrise 4B Hub',
-      startsAt: new Date('2026-11-24T08:00:00+08:00'),
-      endsAt: new Date('2026-12-05T20:00:00+08:00'),
-      capacity: 40,
-      status: 'published',
-      imageUrl: '/images/ai-ml-bootcamp.webp',
-      description: 'Ongoing multi-day community hackathon building civic-tech and developer tools with Cebu engineers.'
-    },
-    {
       title: 'Cebu Cloud & DevOps Summit 2026',
       venue: 'Radisson Blu Cebu, Grand Ballroom',
       startsAt: new Date('2026-11-10T09:00:00+08:00'),

@@ -8,7 +8,8 @@ import {
   Settings,
   LogOut,
   X,
-  UserCheck
+  UserCheck,
+  Users
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import clsx from 'clsx'
@@ -42,7 +43,16 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
       name: 'Audit Logs',
       to: '/staff/audit-logs',
       icon: ClipboardList
-    }
+    },
+    ...(user?.role === 'organizer'
+      ? [
+          {
+            name: 'Staff Team',
+            to: '/staff/team',
+            icon: Users
+          }
+        ]
+      : [])
   ]
 
   return (
@@ -59,7 +69,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
       {/* Sidebar container */}
       <aside
         className={clsx(
-          'fixed inset-y-0 left-0 z-40 w-64 bg-primary-700 text-white flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto md:m-3 md:rounded-2xl md:shadow-lg md:shadow-primary-900/15 overflow-hidden',
+          'fixed inset-y-0 left-0 z-40 w-56 bg-primary-700 text-white flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto md:m-3 md:rounded-2xl md:shadow-lg md:shadow-primary-900/15 overflow-hidden',
           isOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >

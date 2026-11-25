@@ -470,3 +470,87 @@ export async function sendPromotionEmail(attendee, event, ticketCode) {
     return null;
   }
 }
+
+/**
+ * Sends a staff invitation email with a single-use account setup link.
+ * @returns {Promise<{ sent: boolean, previewUrl?: string }>}
+ */
+export async function sendStaffInviteEmail({ email, role, inviterName, inviteUrl, expiresAt }) {
+  try {
+    const roleLabel = role === 'organizer' ? 'Organizer (Admin)' : 'Door Staff';
+    const expiresLabel = new Date(expiresAt).toLocaleString('en-PH', {
+      timeZone: 'Asia/Manila',
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    });
+    const safeInviter = escapeHtml(inviterName || 'An administrator');
+    const safeRole = escapeHtml(roleLabel);
+    const safeUrl = escapeHtml(inviteUrl);
+
+    const subject = 'You are invited to join convene Staff Portal';
+    const text =
+      `${inviterName || 'An administrator'} invited you to join the convene Staff Portal as ${roleLabel}.\n\n` +
+      `Accept your invitation and set up your account here:\n${inviteUrl}\n\n` +
+      `This link expires on ${expiresLabel} (Philippine Time).`;
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8" /></head>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1f2937; background-color: #f3f4f6; margin: 0; padding: 24px;">
+        <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.08);">
+          <div style="background: #2563eb; padding: 28px 24px; text-align: center; color: #ffffff;">
+            <h1 style="margin: 0; font-size: 22px; font-weight: 700;">convene Staff Invitation</h1>
+            <p style="margin: 6px 0 0; font-size: 14px; color: #dbeafe;">You've been invited as ${safeRole}</p>
+          </div>
+          <div style="padding: 28px 24px;">
+            <p style="margin-top: 0; font-size: 15px;">Hello,</p>
+            <p style="font-size: 15px; line-height: 1.6;">
+              <strong>${safeInviter}</strong> has invited you to join the <strong>convene</strong> Staff Portal with the role of <strong>${safeRole}</strong>.
+            </p>
+            <div style="text-align: center; margin: 28px 0;">
+              <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 28px; border-radius: 9999px;">
+                Accept Invite &amp; Create Account
+              </a>
+            </div>
+            <p style="font-size: 13px; color: #6b7280; word-break: break-all;">
+              Or copy and paste this link into your browser:<br />
+              <a href="${safeUrl}" style="color: #2563eb;">${safeUrl}</a>
+            </p>
+            <p style="font-size: 12px; color: #9ca3af; margin-bottom: 0;">
+              This invitation expires on ${escapeHtml(expiresLabel)} (UTC+8).
+            </p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    if (process.env.GMAIL_WEBHOOK_URL) {
+      await sendViaGmailWebhook({ to: email, subject, html, text });
+      return { sent: true };
+    }
+
+    if (process.env.RESEND_API_KEY) {
+      await sendViaResend({ to: email, subject, html, text });
+      return { sent: true };
+    }
+
+    const { transporter, fromAddress } = await createTransporter();
+    const info = await transporter.sendMail({
+      from: `"convene Staff Portal" <${fromAddress}>`,
+      to: email,
+      subject,
+      text,
+      html
+    });
+    const previewUrl = nodemailer.getTestMessageUrl(info) || undefined;
+    if (previewUrl) {
+      console.log(`[Email] Staff invite preview URL: ${previewUrl}`);
+    }
+    return { sent: true, previewUrl };
+  } catch (error) {
+    console.error(`[Email] Failed to send staff invite to ${email}:`, error.message);
+    return { sent: false };
+  }
+}

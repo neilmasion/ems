@@ -10,7 +10,88 @@
   }
 
   body {
-    @apply bg-[#f4f7fe] text-slate-900 antialiased;
+    @apply bg-[#f4f7fe] text-slate-900 antialiased transition-colors duration-200;
+  }
+
+  html.dark body {
+    background-color: #181818;
+    color: #ffffff;
+  }
+
+  /* Global dark-mode surface & text overrides (#181818 charcoal theme) */
+  html.dark .bg-\[\#f4f7fe\],
+  html.dark .bg-\[\#f4f7fe\]\/90 {
+    background-color: #181818 !important;
+  }
+
+  html.dark .bg-white,
+  html.dark .bg-white\/95,
+  html.dark .bg-white\/70 {
+    background-color: #212121 !important;
+  }
+
+  html.dark .bg-slate-50,
+  html.dark .bg-slate-100,
+  html.dark .bg-gray-50,
+  html.dark .bg-gray-100 {
+    background-color: #262626 !important;
+  }
+
+  html.dark .bg-primary-50 {
+    background-color: rgba(59, 130, 246, 0.16) !important;
+  }
+
+  html.dark .bg-sky-50 {
+    background-color: rgba(14, 165, 233, 0.14) !important;
+  }
+
+  html.dark .bg-primary-50.text-primary-600,
+  html.dark .bg-primary-50.text-primary-700,
+  html.dark .bg-primary-50 .text-primary-600,
+  html.dark .bg-primary-50 .text-primary-700 {
+    color: #93c5fd !important;
+  }
+
+  html.dark .text-slate-950,
+  html.dark .text-slate-900,
+  html.dark .text-gray-900 {
+    color: #ffffff !important;
+  }
+
+  html.dark .text-slate-800,
+  html.dark .text-slate-700,
+  html.dark .text-gray-800,
+  html.dark .text-gray-700 {
+    color: #e4e4e7 !important;
+  }
+
+  html.dark .text-slate-600,
+  html.dark .text-slate-500,
+  html.dark .text-gray-600,
+  html.dark .text-gray-500 {
+    color: #a1a1aa !important;
+  }
+
+  html.dark .border-slate-300,
+  html.dark .border-slate-200,
+  html.dark .border-slate-200\/80,
+  html.dark .border-slate-100,
+  html.dark .border-gray-200,
+  html.dark .border-gray-100,
+  html.dark .border-blue-100,
+  html.dark .border-blue-100\/80,
+  html.dark .border-blue-100\/60,
+  html.dark .border-primary-100,
+  html.dark .border-sky-100 {
+    border-color: #2e2e2e !important;
+  }
+
+  html.dark input,
+  html.dark textarea,
+  html.dark select {
+    background-color: #242424 !important;
+    color: #ffffff !important;
+    border-color: #363636 !important;
   }
 
   h1, h2, h3 {
@@ -47,5 +128,38 @@
   }
   .print-only {
     display: block !important;
+  }
+}
+
+/* Circular View Transition for theme toggle */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* Welcome modal slide-up transition */
+.welcome-modal {
+  transform: translate3d(0, 0, 0);
+  transition: transform 2s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.welcome-modal-exit {
+  transform: translate3d(0, -100%, 0);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-modal {
+    transition: none;
   }
 }

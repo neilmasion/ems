@@ -190,7 +190,7 @@ export const EventDetails = () => {
           <div className="lg:col-span-5 lg:sticky lg:top-24 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
             {/* Date */}
             <div className="flex items-start gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-500/15 text-primary-600 dark:text-primary-300 flex items-center justify-center shrink-0">
                 <Calendar className="w-4 h-4" />
               </div>
               <div>
@@ -209,7 +209,7 @@ export const EventDetails = () => {
 
             {/* Venue */}
             <div className="flex items-start gap-3.5 pt-3 border-t border-slate-100">
-              <div className="w-9 h-9 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-500/15 text-primary-600 dark:text-primary-300 flex items-center justify-center shrink-0">
                 <MapPin className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -225,7 +225,7 @@ export const EventDetails = () => {
             {/* Capacity */}
             <div className="pt-3 border-t border-slate-100 space-y-2.5">
               <div className="flex items-start gap-3.5">
-                <div className="w-9 h-9 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-500/15 text-primary-600 dark:text-primary-300 flex items-center justify-center shrink-0">
                   <Users className="w-4 h-4" />
                 </div>
                 <div className="flex-1">

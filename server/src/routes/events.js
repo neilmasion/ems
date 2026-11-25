@@ -91,17 +91,51 @@ export function invalidatePublicEventsCache() {
 }
 
 /**
+ * Normalizes a location query (e.g., "Cebu City, PH" -> "cebu") for flexible venue matching.
+ */
+function matchesLocationQuery(venue = '', locationQuery = '') {
+  const q = locationQuery.trim().toLowerCase();
+  if (!q || q === 'all' || q === 'all locations') return true;
+  const v = venue.toLowerCase();
+  if (v.includes(q)) return true;
+
+  // Strip common suffixes like ", PH", " City" so "Cebu City, PH" matches "Ayala Center Cebu"
+  const normalized = q
+    .replace(/,\s*ph(ilippines)?$/i, '')
+    .replace(/\s+city$/i, '')
+    .trim();
+  return normalized.length > 0 && v.includes(normalized);
+}
+
+/**
  * GET /api/events
  * List all public published events (including past events, which display as registration closed).
+ * Supports optional ?search= and ?location= query filters.
  * Computes spotsLeft = capacity - confirmedCount using a single groupBy query.
  * Sorted by startsAt ascending.
  */
 router.get('/', async (req, res, next) => {
   try {
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const location = typeof req.query.location === 'string' ? req.query.location.trim() : '';
+
+    const filterEvents = (list) => {
+      if (!search && !location) return list;
+      return list.filter((ev) => {
+        const matchesSearch =
+          !search ||
+          ev.title?.toLowerCase().includes(search) ||
+          ev.description?.toLowerCase().includes(search) ||
+          ev.venue?.toLowerCase().includes(search);
+        const matchesLoc = !location || matchesLocationQuery(ev.venue, location);
+        return matchesSearch && matchesLoc;
+      });
+    };
+
     const now = Date.now();
     if (publicEventsCache.data && now < publicEventsCache.expiresAt) {
       res.set('Cache-Control', 'public, max-age=10, stale-while-revalidate=20');
-      return res.json({ events: publicEventsCache.data });
+      return res.json({ events: filterEvents(publicEventsCache.data) });
     }
 
     const [events, confirmedCounts] = await Promise.all([
@@ -142,7 +176,7 @@ router.get('/', async (req, res, next) => {
 
     publicEventsCache = { data: formattedEvents, expiresAt: now + 10_000 };
     res.set('Cache-Control', 'public, max-age=10, stale-while-revalidate=20');
-    return res.json({ events: formattedEvents });
+    return res.json({ events: filterEvents(formattedEvents) });
   } catch (error) {
     next(error);
   }

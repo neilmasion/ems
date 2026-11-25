@@ -237,4 +237,34 @@ export const getAuditLogs = async (params = {}) => {
   }
 }
 
+export const getStaffTeam = async () => {
+  const response = await api.get('/staff/users')
+  return response.data
+}
+
+export const inviteStaffMember = async (data) => {
+  const response = await api.post('/staff/invites', data)
+  return response.data
+}
+
+export const revokeStaffInvite = async (id) => {
+  const response = await api.delete(`/staff/invites/${id}`)
+  return response.data
+}
+
+export const deleteStaffUser = async (id) => {
+  const response = await api.delete(`/staff/users/${id}`)
+  return response.data
+}
+
+export const verifyStaffInvite = async (token) => {
+  const response = await api.get(`/auth/invites/${encodeURIComponent(token)}`)
+  return response.data
+}
+
+export const acceptStaffInvite = async (data) => {
+  const response = await api.post('/auth/accept-invite', data)
+  return response.data
+}
+
 export default api
