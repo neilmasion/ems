@@ -300,7 +300,7 @@ export const EventList = () => {
       )}
 
       {!isLoading && !isError && filteredEvents.length > 0 && viewMode === 'grid' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5">
           {filteredEvents.map((event) => {
             const { capacity, spotsLeft, isFull } = getCapacityInfo(event)
             const initials = (event.title || 'Event')
@@ -314,12 +314,12 @@ export const EventList = () => {
               <div
                 key={event.id}
                 onClick={() => navigate(`/events/${event.id}`)}
-                className="group bg-white rounded-2xl border border-slate-200/80 p-2.5 flex flex-col h-full hover:border-primary-300 hover:shadow-md transition-all duration-150 cursor-pointer"
+                className="group bg-white rounded-2xl border border-slate-200/80 p-2.5 flex flex-col hover:border-primary-300 hover:shadow-md transition-all duration-150 cursor-pointer"
               >
                 {/* Concentric inner banner (outer rounded-2xl - padding = rounded-xl) */}
                 <div
                   className={clsx(
-                    'h-40 w-full rounded-xl flex items-center justify-center relative overflow-hidden select-none',
+                    'h-32 w-full rounded-xl flex items-center justify-center relative overflow-hidden select-none',
                     event.imageUrl ? 'bg-slate-100' : getGradientForTitle(event.title)
                   )}
                 >
@@ -336,7 +336,7 @@ export const EventList = () => {
                   )}
 
                   {/* Single semantic status pill on bottom-right */}
-                  <div className="absolute bottom-2.5 right-2.5">
+                  <div className="absolute bottom-2 right-2">
                     {isFull ? (
                       <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 text-white shadow-sm uppercase tracking-wide">
                         Full
@@ -350,13 +350,13 @@ export const EventList = () => {
                 </div>
 
                 {/* Card Content */}
-                <div className="px-2 pt-3 pb-1.5 flex-1 flex flex-col justify-between">
+                <div className="px-2 pt-2.5 pb-1 flex-1 flex flex-col justify-between">
                   <div>
-                    <h3 className="font-bold text-slate-900 text-base group-hover:text-primary-600 transition-colors line-clamp-2 leading-snug mb-2.5">
+                    <h3 className="font-bold text-slate-900 text-base group-hover:text-primary-600 transition-colors line-clamp-1 leading-snug mb-1.5">
                       {event.title}
                     </h3>
 
-                    <div className="space-y-1.5 text-xs text-slate-600">
+                    <div className="space-y-1 text-xs text-slate-600">
                       <div className="flex items-center gap-2 tabular-nums">
                         <Calendar className="w-3.5 h-3.5 text-primary-600 shrink-0" />
                         <span className="truncate">
@@ -372,7 +372,7 @@ export const EventList = () => {
                   </div>
 
                   {/* Card Bottom CTA */}
-                  <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-primary-600 group-hover:text-primary-700">
+                  <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-primary-600 group-hover:text-primary-700">
                     <span>{isFull ? 'View Details' : 'Register Now'}</span>
                     <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </div>
