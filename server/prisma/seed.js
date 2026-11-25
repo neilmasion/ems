@@ -50,6 +50,7 @@ async function main() {
       endsAt: new Date('2026-12-15T21:00:00+08:00'),
       capacity: 30,
       status: 'published',
+      imageUrl: '/images/cebu-dev-meetup.webp',
       description: 'Monthly developer meetup covering web technologies, cloud, and AI. Network with local developers and learn about the latest trends.'
     },
     {
@@ -59,6 +60,7 @@ async function main() {
       endsAt: new Date('2026-12-20T17:00:00+08:00'),
       capacity: 3,
       status: 'published',
+      imageUrl: '/images/react-workshop.jpg',
       description: 'Hands-on React workshop for intermediate developers. Build a complete project from scratch.'
     },
     {

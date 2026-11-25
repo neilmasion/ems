@@ -11,6 +11,7 @@ model Event {
   id          String   @id @default(uuid())
   title       String
   description String?
+  imageUrl    String?  @map("image_url")
   venue       String
   startsAt    DateTime @map("starts_at")
   endsAt      DateTime @map("ends_at")

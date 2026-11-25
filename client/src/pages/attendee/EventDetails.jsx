@@ -127,6 +127,15 @@ export const EventDetails = () => {
 
         {/* Hero Card */}
         <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
+          {event.imageUrl && (
+            <div className="h-56 sm:h-72 w-full bg-slate-100 overflow-hidden">
+              <img
+                src={event.imageUrl}
+                alt={event.title}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
           {/* Header Banner */}
           <div className="p-6 sm:p-8 border-b border-gray-100 bg-primary-700 text-white">
             <div className="flex flex-wrap items-center gap-2 mb-3">

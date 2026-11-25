@@ -51,6 +51,7 @@ async function reindexWaitlist(tx, eventId) {
 const createEventSchema = z.object({
   title: z.string({ required_error: 'Title is required' }).trim().min(1, 'Title is required'),
   description: z.string().optional().nullable(),
+  imageUrl: z.string().trim().optional().nullable(),
   venue: z.string({ required_error: 'Venue is required' }).trim().min(1, 'Venue is required'),
   startsAt: z.string({ required_error: 'startsAt is required' }).datetime({ offset: true }),
   endsAt: z.string({ required_error: 'endsAt is required' }).datetime({ offset: true }),
@@ -64,6 +65,7 @@ const createEventSchema = z.object({
 const updateEventSchema = z.object({
   title: z.string().trim().min(1).optional(),
   description: z.string().optional().nullable(),
+  imageUrl: z.string().trim().optional().nullable(),
   venue: z.string().trim().min(1).optional(),
   startsAt: z.string().datetime({ offset: true }).optional(),
   endsAt: z.string().datetime({ offset: true }).optional(),
@@ -151,6 +153,7 @@ router.post('/events', authorizeRole('organizer'), async (req, res, next) => {
       data: {
         title: validated.title,
         description: validated.description,
+        imageUrl: validated.imageUrl || null,
         venue: validated.venue,
         startsAt: new Date(validated.startsAt),
         endsAt: new Date(validated.endsAt),
@@ -232,6 +235,7 @@ router.put('/events/:id', authorizeRole('organizer'), async (req, res, next) => 
       data: {
         ...(validated.title && { title: validated.title }),
         ...(validated.description !== undefined && { description: validated.description }),
+        ...(validated.imageUrl !== undefined && { imageUrl: validated.imageUrl || null }),
         ...(validated.venue && { venue: validated.venue }),
         ...(validated.startsAt && { startsAt: new Date(validated.startsAt) }),
         ...(validated.endsAt && { endsAt: new Date(validated.endsAt) }),
