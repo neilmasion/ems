@@ -92,7 +92,7 @@ export function invalidatePublicEventsCache() {
 
 /**
  * GET /api/events
- * List public published upcoming events where endsAt > now.
+ * List all public published events (including past events, which display as registration closed).
  * Computes spotsLeft = capacity - confirmedCount using a single groupBy query.
  * Sorted by startsAt ascending.
  */
@@ -104,12 +104,10 @@ router.get('/', async (req, res, next) => {
       return res.json({ events: publicEventsCache.data });
     }
 
-    const currentDate = new Date();
     const [events, confirmedCounts] = await Promise.all([
       prisma.event.findMany({
         where: {
-          status: 'published',
-          endsAt: { gt: currentDate }
+          status: 'published'
         },
         include: {
           _count: {

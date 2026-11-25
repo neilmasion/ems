@@ -254,6 +254,9 @@ export const EventList = () => {
         <div className="space-y-3">
           {filteredEvents.map((event) => {
             const { capacity, spotsLeft, isFull } = getCapacityInfo(event)
+            const end = (event.endsAt || event.endDate) ? new Date(event.endsAt || event.endDate) : null
+            const start = (event.startsAt || event.startDate) ? new Date(event.startsAt || event.startDate) : null
+            const isPast = Boolean((end || start) && (end || start) < new Date())
             return (
               <div
                 key={event.id}
@@ -280,15 +283,22 @@ export const EventList = () => {
                   <span
                     className={clsx(
                       'px-3 py-1 rounded-full text-xs font-semibold tabular-nums',
-                      isFull
-                        ? 'bg-red-50 text-red-700 border border-red-200'
-                        : 'bg-primary-50 text-primary-700 border border-primary-100'
+                      isPast
+                        ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                        : isFull
+                          ? 'bg-red-50 text-red-700 border border-red-200'
+                          : 'bg-primary-50 text-primary-700 border border-primary-100'
                     )}
                   >
-                    {isFull ? 'Full' : `${spotsLeft} / ${capacity} spots`}
+                    {isPast ? 'Ended' : isFull ? 'Full' : `${spotsLeft} / ${capacity} spots`}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600">
-                    {isFull ? 'Details' : 'Register'}
+                  <span
+                    className={clsx(
+                      'inline-flex items-center gap-1 text-xs font-semibold',
+                      isPast ? 'text-slate-400' : 'text-primary-600'
+                    )}
+                  >
+                    {isPast ? 'Registration Closed' : isFull ? 'Details' : 'Register'}
                     <ArrowRight className="w-4 h-4" />
                   </span>
                 </div>
@@ -302,6 +312,9 @@ export const EventList = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredEvents.map((event) => {
             const { capacity, spotsLeft, isFull } = getCapacityInfo(event)
+            const end = (event.endsAt || event.endDate) ? new Date(event.endsAt || event.endDate) : null
+            const start = (event.startsAt || event.startDate) ? new Date(event.startsAt || event.startDate) : null
+            const isPast = Boolean((end || start) && (end || start) < new Date())
             const initials = (event.title || 'Event')
               .split(' ')
               .map((n) => n[0])
@@ -338,7 +351,11 @@ export const EventList = () => {
 
                   {/* Single semantic status pill on bottom-right */}
                   <div className="absolute bottom-2 right-2">
-                    {isFull ? (
+                    {isPast ? (
+                      <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800/90 text-white shadow-sm uppercase tracking-wide">
+                        Ended
+                      </span>
+                    ) : isFull ? (
                       <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 text-white shadow-sm uppercase tracking-wide">
                         Full
                       </span>
@@ -373,8 +390,15 @@ export const EventList = () => {
                   </div>
 
                   {/* Card Bottom CTA */}
-                  <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-primary-600 group-hover:text-primary-700">
-                    <span>{isFull ? 'View Details' : 'Register Now'}</span>
+                  <div
+                    className={clsx(
+                      'mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold',
+                      isPast
+                        ? 'text-slate-400'
+                        : 'text-primary-600 group-hover:text-primary-700'
+                    )}
+                  >
+                    <span>{isPast ? 'Registration Closed' : isFull ? 'View Details' : 'Register Now'}</span>
                     <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </div>
                 </div>
