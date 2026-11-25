@@ -17,12 +17,9 @@ export const Welcome = () => {
       {/* Top Navigation Bar */}
       <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
         {/* Brand */}
-        <Link to="/" className="flex items-center gap-2.5 shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-primary-600 text-white flex items-center justify-center shadow-xs">
-            <Calendar className="w-5 h-5" />
-          </div>
-          <span className="text-xl font-extrabold tracking-tight text-primary-700">
-            EMS
+        <Link to="/" className="flex items-center shrink-0">
+          <span className="text-2xl font-extrabold tracking-tight text-primary-700">
+            convene
           </span>
         </Link>
 

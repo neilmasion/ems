@@ -66,15 +66,8 @@ export const Login = () => {
           </Link>
         </div>
 
-        {/* Logo and Title */}
-        <div className="flex justify-center mb-4">
-          <div className="w-14 h-14 rounded-2xl bg-primary-600/30 border border-primary-500/40 flex items-center justify-center text-white shadow-xl backdrop-blur-sm">
-            <Calendar className="w-8 h-8 text-primary-300" />
-          </div>
-        </div>
-
         <h2 className="text-center text-3xl font-extrabold text-white tracking-tight">
-          Staff Portal
+          convene Staff Portal
         </h2>
         <p className="mt-1.5 text-center text-xs text-primary-200">
           Sign in to manage events, registrations, and check-ins

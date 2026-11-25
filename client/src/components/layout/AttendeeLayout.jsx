@@ -44,18 +44,10 @@ export const AttendeeLayout = ({ children, title }) => {
       >
         {/* Brand / Logo */}
         <div className="h-16 flex items-center justify-between px-6 border-b border-white/15">
-          <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-9 h-9 rounded-xl bg-white text-primary-700 flex items-center justify-center shadow-sm">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-lg font-extrabold tracking-tight text-white block leading-none">
-                EMS
-              </span>
-              <span className="text-[10px] tracking-wider text-primary-100 uppercase font-semibold block mt-0.5">
-                Cebu Events
-              </span>
-            </div>
+          <Link to="/" className="flex items-center group">
+            <span className="text-xl font-extrabold tracking-tight text-white block leading-none">
+              convene
+            </span>
           </Link>
 
           <button
@@ -110,7 +102,7 @@ export const AttendeeLayout = ({ children, title }) => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto">
         {/* Top Header Bar */}
-        <header className="h-16 bg-[#f4f7fe]/90 backdrop-blur-sm border-b border-blue-100/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30">
+        <header className="h-16 md:h-[76px] md:pt-3 bg-[#f4f7fe]/90 backdrop-blur-sm border-b border-blue-100/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -143,7 +135,7 @@ export const AttendeeLayout = ({ children, title }) => {
 
         {/* Minimal Footer */}
         <footer className="px-4 sm:px-6 lg:px-8 py-4 text-xs text-gray-400 flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-blue-100/60">
-          <span>© {new Date().getFullYear()} EMS · Cebu Local Time (UTC+8)</span>
+          <span>© {new Date().getFullYear()} convene · Cebu Local Time (UTC+8)</span>
           <div className="flex items-center gap-4">
             <Link to="/events" className="hover:text-primary-600 transition-colors">
               Events

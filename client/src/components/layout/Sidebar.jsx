@@ -65,18 +65,13 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
       >
         {/* Brand / Logo */}
         <div className="h-16 flex items-center justify-between px-6 border-b border-primary-700/50">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/20">
-              <Calendar className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <span className="text-xl font-bold tracking-tight text-white block">
-                EMS
-              </span>
-              <span className="text-[10px] tracking-wider text-primary-200 uppercase font-semibold block">
-                Staff Portal
-              </span>
-            </div>
+          <div>
+            <span className="text-xl font-extrabold tracking-tight text-white block leading-none">
+              convene
+            </span>
+            <span className="text-[10px] tracking-wider text-primary-200 uppercase font-semibold block mt-1">
+              Staff Portal
+            </span>
           </div>
 
           {/* Close button for mobile */}
