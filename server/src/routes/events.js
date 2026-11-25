@@ -84,48 +84,66 @@ router.get('/tickets/:code', ticketLookupLimiter, async (req, res, next) => {
   }
 });
 
+// Lightweight 10-second in-memory cache for public events list
+let publicEventsCache = { data: null, expiresAt: 0 };
+export function invalidatePublicEventsCache() {
+  publicEventsCache = { data: null, expiresAt: 0 };
+}
+
 /**
  * GET /api/events
  * List public published upcoming events where endsAt > now.
- * Computes spotsLeft = capacity - confirmedCount.
+ * Computes spotsLeft = capacity - confirmedCount using a single groupBy query.
  * Sorted by startsAt ascending.
  */
 router.get('/', async (req, res, next) => {
   try {
-    const now = new Date();
-    const events = await prisma.event.findMany({
-      where: {
-        status: 'published',
-        endsAt: { gt: now }
-      },
-      include: {
-        _count: {
-          select: {
-            registrations: {
-              where: { status: { not: 'cancelled' } }
+    const now = Date.now();
+    if (publicEventsCache.data && now < publicEventsCache.expiresAt) {
+      res.set('Cache-Control', 'public, max-age=10, stale-while-revalidate=20');
+      return res.json({ events: publicEventsCache.data });
+    }
+
+    const currentDate = new Date();
+    const [events, confirmedCounts] = await Promise.all([
+      prisma.event.findMany({
+        where: {
+          status: 'published',
+          endsAt: { gt: currentDate }
+        },
+        include: {
+          _count: {
+            select: {
+              registrations: {
+                where: { status: { not: 'cancelled' } }
+              }
             }
           }
         },
-        registrations: {
-          where: { status: 'confirmed' },
-          select: { id: true }
+        orderBy: {
+          startsAt: 'asc'
         }
-      },
-      orderBy: {
-        startsAt: 'asc'
-      }
-    });
+      }),
+      prisma.registration.groupBy({
+        by: ['eventId'],
+        where: { status: 'confirmed' },
+        _count: { id: true }
+      })
+    ]);
+
+    const confirmedMap = new Map(confirmedCounts.map((c) => [c.eventId, c._count.id]));
 
     const formattedEvents = events.map((event) => {
-      const confirmedCount = event.registrations.length;
-      const { registrations, ...rest } = event;
+      const confirmedCount = confirmedMap.get(event.id) || 0;
       return {
-        ...rest,
+        ...event,
         confirmedCount,
         spotsLeft: Math.max(0, event.capacity - confirmedCount)
       };
     });
 
+    publicEventsCache = { data: formattedEvents, expiresAt: now + 10_000 };
+    res.set('Cache-Control', 'public, max-age=10, stale-while-revalidate=20');
     return res.json({ events: formattedEvents });
   } catch (error) {
     next(error);
@@ -223,6 +241,9 @@ router.post('/:id/register', async (req, res, next) => {
         throw error;
       }
 
+      // Lock the event row to serialize concurrent registrations and prevent overselling
+      await tx.$executeRaw`SELECT id FROM events WHERE id = ${eventId} FOR UPDATE`;
+
       // Count confirmed registrations
       const confirmedCount = await tx.registration.count({
         where: {
@@ -283,6 +304,7 @@ router.post('/:id/register', async (req, res, next) => {
     });
 
     const qrDataURL = await generateQRDataURL(result.registration.ticketCode);
+    invalidatePublicEventsCache();
 
     // Send confirmation email asynchronously (won't block HTTP response if mail server is delayed)
     if (result.registration.status === 'confirmed') {

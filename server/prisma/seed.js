@@ -70,6 +70,7 @@ async function main() {
       endsAt: new Date('2027-01-11T17:00:00+08:00'),
       capacity: 50,
       status: 'draft',
+      imageUrl: '/images/ai-ml-bootcamp.webp',
       description: 'Intensive bootcamp exploring AI, machine learning, and LLMs for enterprise applications.'
     }
   ];

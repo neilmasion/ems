@@ -1,25 +1,71 @@
 import nodemailer from 'nodemailer';
 import { generateQRDataURL } from './qrService.js';
 
+let cachedTestAccount = null;
+
+/**
+ * Escapes HTML special characters to prevent HTML injection in email templates.
+ */
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Creates and returns a Nodemailer transporter configured with environment variables.
- * 
- * @returns {nodemailer.Transporter}
+ * Falls back to an auto-generated Ethereal test account if real SMTP credentials are not configured.
+ *
+ * @returns {Promise<{ transporter: nodemailer.Transporter, fromAddress: string }>}
  */
-export function createTransporter() {
+export async function createTransporter() {
   const host = process.env.MAIL_HOST || 'smtp.ethereal.email';
   const port = parseInt(process.env.MAIL_PORT || '587', 10);
   const user = process.env.MAIL_USER;
   const pass = process.env.MAIL_PASS;
 
-  const config = {
-    host,
-    port,
-    secure: port === 465,
-    auth: user && pass ? { user, pass } : undefined
-  };
+  const hasConfiguredAuth =
+    user &&
+    pass &&
+    !user.includes('your-ethereal-user') &&
+    !pass.includes('your-ethereal-password');
 
-  return nodemailer.createTransport(config);
+  if (hasConfiguredAuth) {
+    const transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass }
+    });
+    return {
+      transporter,
+      fromAddress: process.env.MAIL_FROM || user
+    };
+  }
+
+  // Fallback to auto-created Ethereal test account for local/dev verification
+  if (!cachedTestAccount) {
+    cachedTestAccount = await nodemailer.createTestAccount();
+    console.log(`[Email] Created Ethereal test account: ${cachedTestAccount.user}`);
+  }
+
+  const transporter = nodemailer.createTransport({
+    host: cachedTestAccount.smtp.host,
+    port: cachedTestAccount.smtp.port,
+    secure: cachedTestAccount.smtp.secure,
+    auth: {
+      user: cachedTestAccount.user,
+      pass: cachedTestAccount.pass
+    }
+  });
+
+  return {
+    transporter,
+    fromAddress: process.env.MAIL_FROM || cachedTestAccount.user
+  };
 }
 
 /**
@@ -55,8 +101,7 @@ function formatDate(date) {
  */
 export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataURL) {
   try {
-    const transporter = createTransporter();
-    const fromAddress = process.env.MAIL_FROM || process.env.MAIL_USER || 'no-reply@ems.local';
+    const { transporter, fromAddress } = await createTransporter();
 
     const base64Data = qrDataURL.includes(';base64,')
       ? qrDataURL.split(';base64,').pop()
@@ -64,6 +109,10 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
 
     const formattedStart = formatDate(event.startsAt);
     const formattedEnd = formatDate(event.endsAt);
+    const safeName = escapeHtml(attendee.fullName);
+    const safeTitle = escapeHtml(event.title);
+    const safeVenue = escapeHtml(event.venue);
+    const safeCode = escapeHtml(ticketCode);
 
     const mailOptions = {
       from: `"Event Management System" <${fromAddress}>`,
@@ -76,19 +125,19 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
         <head>
           <meta charset="utf-8">
           <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f3f4f6; margin: 0; padding: 20px; }
-            .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
-            .header { background: #1e1b4b; color: #ffffff; padding: 28px; text-align: center; }
+            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7fe; margin: 0; padding: 20px; }
+            .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; }
+            .header { background: #1d4ed8; color: #ffffff; padding: 28px; text-align: center; }
             .header h1 { margin: 0 0 8px 0; font-size: 22px; font-weight: 700; }
             .header p { margin: 0; font-size: 14px; opacity: 0.9; }
-            .content { padding: 32px 28px; color: #374151; }
-            .event-card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin-bottom: 24px; }
+            .content { padding: 32px 28px; color: #334155; }
+            .event-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin-bottom: 24px; }
             .event-detail { margin: 8px 0; font-size: 15px; }
-            .event-detail strong { color: #111827; }
+            .event-detail strong { color: #0f172a; }
             .ticket-section { text-align: center; margin: 28px 0 16px 0; }
-            .ticket-code { display: inline-block; font-size: 24px; font-weight: 800; letter-spacing: 2px; color: #4338ca; background: #e0e7ff; padding: 10px 24px; border-radius: 6px; margin-bottom: 20px; }
-            .qr-image { width: 220px; height: 220px; border-radius: 8px; border: 1px solid #e5e7eb; margin: 0 auto; display: block; }
-            .footer { background: #f9fafb; border-top: 1px solid #e5e7eb; padding: 18px 28px; text-align: center; font-size: 12px; color: #6b7280; }
+            .ticket-code { display: inline-block; font-size: 24px; font-weight: 800; letter-spacing: 2px; color: #1d4ed8; background: #eff6ff; padding: 10px 24px; border-radius: 6px; margin-bottom: 20px; }
+            .qr-image { width: 220px; height: 220px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 0 auto; display: block; }
+            .footer { background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 18px 28px; text-align: center; font-size: 12px; color: #64748b; }
           </style>
         </head>
         <body>
@@ -98,19 +147,19 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
               <p>We are excited to see you at the event.</p>
             </div>
             <div class="content">
-              <p>Hello <strong>${attendee.fullName}</strong>,</p>
-              <p>You have successfully registered for <strong>${event.title}</strong>.</p>
+              <p>Hello <strong>${safeName}</strong>,</p>
+              <p>You have successfully registered for <strong>${safeTitle}</strong>.</p>
               
               <div class="event-card">
-                <div class="event-detail"><strong>Venue:</strong> ${event.venue}</div>
+                <div class="event-detail"><strong>Venue:</strong> ${safeVenue}</div>
                 <div class="event-detail"><strong>Starts:</strong> ${formattedStart}</div>
                 <div class="event-detail"><strong>Ends:</strong> ${formattedEnd}</div>
               </div>
 
               <div class="ticket-section">
-                <p style="margin-bottom: 8px; color: #6b7280; font-size: 14px;">Your Official Ticket Code</p>
-                <div class="ticket-code">${ticketCode}</div>
-                <p style="margin-bottom: 12px; font-size: 13px; color: #4b5563;">Present this QR code to door staff for check-in:</p>
+                <p style="margin-bottom: 8px; color: #64748b; font-size: 14px;">Your Official Ticket Code</p>
+                <div class="ticket-code">${safeCode}</div>
+                <p style="margin-bottom: 12px; font-size: 13px; color: #475569;">Present this QR code to door staff for check-in:</p>
                 <img src="cid:ticket-qrcode" alt="QR Code Ticket" class="qr-image" />
               </div>
             </div>
@@ -154,8 +203,7 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
  */
 export async function sendPromotionEmail(attendee, event, ticketCode) {
   try {
-    const transporter = createTransporter();
-    const fromAddress = process.env.MAIL_FROM || process.env.MAIL_USER || 'no-reply@ems.local';
+    const { transporter, fromAddress } = await createTransporter();
 
     let qrAttachment = [];
     let qrHtml = '';

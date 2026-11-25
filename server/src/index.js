@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 
 import authRoutes from './routes/auth.js';
@@ -9,6 +11,17 @@ import staffRoutes from './routes/staff.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+// Security headers & gzip compression
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: false
+  })
+);
+app.use(compression());
 
 // Client origin for CORS (e.g. Vite frontend at http://localhost:5173)
 const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
@@ -23,9 +36,9 @@ app.use(
   })
 );
 
-// Body Parsing Middleware
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Body Parsing Middleware (bounded payload size)
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
 // General Rate Limiter: 100 requests per 15 minutes
 const generalLimiter = rateLimit({

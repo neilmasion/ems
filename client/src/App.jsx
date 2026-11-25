@@ -1,31 +1,44 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 
-// Attendee / Public Pages
+// Eagerly loaded primary entry routes
+import Welcome from './pages/attendee/Welcome'
 import EventList from './pages/attendee/EventList'
-import EventDetails from './pages/attendee/EventDetails'
-import Register from './pages/attendee/Register'
-import Ticket from './pages/attendee/Ticket'
-import LookupTicket from './pages/attendee/LookupTicket'
 
-// Staff Pages
-import Login from './pages/staff/Login'
-import Dashboard from './pages/staff/Dashboard'
-import EventManagement from './pages/staff/EventManagement'
-import AttendeeList from './pages/staff/AttendeeList'
-import CheckIn from './pages/staff/CheckIn'
-import AuditLogs from './pages/staff/AuditLogs'
+// Lazy-loaded secondary & staff routes for smaller initial bundle
+const EventDetails = lazy(() => import('./pages/attendee/EventDetails'))
+const Register = lazy(() => import('./pages/attendee/Register'))
+const Ticket = lazy(() => import('./pages/attendee/Ticket'))
+const LookupTicket = lazy(() => import('./pages/attendee/LookupTicket'))
+const Legal = lazy(() => import('./pages/attendee/Legal'))
+
+const Login = lazy(() => import('./pages/staff/Login'))
+const Dashboard = lazy(() => import('./pages/staff/Dashboard'))
+const EventManagement = lazy(() => import('./pages/staff/EventManagement'))
+const AttendeeList = lazy(() => import('./pages/staff/AttendeeList'))
+const CheckIn = lazy(() => import('./pages/staff/CheckIn'))
+const AuditLogs = lazy(() => import('./pages/staff/AuditLogs'))
+
+const PageFallback = () => (
+  <div className="min-h-screen bg-[#f4f7fe] flex items-center justify-center">
+    <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
+  </div>
+)
 
 function App() {
   return (
-    <Routes>
-      {/* Public / Attendee Routes */}
-      <Route path="/" element={<EventList />} />
-      <Route path="/events/:id" element={<EventDetails />} />
-      <Route path="/events/:id/register" element={<Register />} />
-      <Route path="/ticket/:code" element={<Ticket />} />
-      <Route path="/lookup" element={<LookupTicket />} />
+    <Suspense fallback={<PageFallback />}>
+      <Routes>
+        {/* Public / Attendee Routes */}
+        <Route path="/" element={<Welcome />} />
+        <Route path="/events" element={<EventList />} />
+        <Route path="/events/:id" element={<EventDetails />} />
+        <Route path="/events/:id/register" element={<Register />} />
+        <Route path="/ticket/:code" element={<Ticket />} />
+        <Route path="/lookup" element={<LookupTicket />} />
+        <Route path="/privacy" element={<Legal type="privacy" />} />
+        <Route path="/terms" element={<Legal type="terms" />} />
 
       {/* Staff Public Route */}
       <Route path="/staff/login" element={<Login />} />
@@ -88,9 +101,10 @@ function App() {
         }
       />
 
-      {/* Fallback 404 Route */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        {/* Fallback 404 Route */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   )
 }
 

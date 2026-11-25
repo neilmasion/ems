@@ -8,7 +8,7 @@ export const AttendeeLayout = ({ children, title }) => {
   const location = useLocation()
 
   const navLinks = [
-    { name: 'Events', to: '/', icon: Calendar, end: true },
+    { name: 'Events', to: '/events', icon: Calendar, end: true },
     { name: 'Find My Ticket', to: '/lookup', icon: Ticket, end: false }
   ]
 
@@ -127,13 +127,6 @@ export const AttendeeLayout = ({ children, title }) => {
 
           <div className="flex items-center gap-2.5">
             <Link
-              to="/lookup"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white text-xs font-semibold text-gray-700 hover:text-primary-700 border border-gray-200 shadow-xs transition-colors"
-            >
-              <Ticket className="w-3.5 h-3.5 text-primary-600" />
-              <span>Find My Ticket</span>
-            </Link>
-            <Link
               to="/staff/login"
               className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-primary-600 shadow-xs transition-colors"
               title="Staff Portal"
@@ -152,11 +145,17 @@ export const AttendeeLayout = ({ children, title }) => {
         <footer className="px-4 sm:px-6 lg:px-8 py-4 text-xs text-gray-400 flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-blue-100/60">
           <span>© {new Date().getFullYear()} EMS · Cebu Local Time (UTC+8)</span>
           <div className="flex items-center gap-4">
-            <Link to="/" className="hover:text-primary-600 transition-colors">
+            <Link to="/events" className="hover:text-primary-600 transition-colors">
               Events
             </Link>
             <Link to="/lookup" className="hover:text-primary-600 transition-colors">
               Find My Ticket
+            </Link>
+            <Link to="/privacy" className="hover:text-primary-600 transition-colors">
+              Privacy
+            </Link>
+            <Link to="/terms" className="hover:text-primary-600 transition-colors">
+              Terms
             </Link>
             <Link to="/staff/login" className="hover:text-primary-600 transition-colors">
               Staff Login

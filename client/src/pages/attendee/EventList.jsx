@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import React, { useState, useMemo, useEffect } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Search, Calendar, MapPin, Users, ArrowRight, LayoutGrid, List, Ticket } from 'lucide-react'
+import { Search, Calendar, MapPin, Users, ArrowRight, LayoutGrid, List } from 'lucide-react'
 import { getEvents } from '../../lib/api'
 import { formatManilaRange, formatManila } from '../../lib/date'
 import AttendeeLayout from '../../components/layout/AttendeeLayout'
@@ -12,9 +12,16 @@ import clsx from 'clsx'
 
 export const EventList = () => {
   const navigate = useNavigate()
-  const [searchTerm, setSearchTerm] = useState('')
+  const [searchParams] = useSearchParams()
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '')
+  const [debouncedSearch, setDebouncedSearch] = useState(searchTerm)
   const [selectedFilter, setSelectedFilter] = useState('all') // 'all' | 'ongoing' | 'upcoming' | 'past'
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'list'
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm), 200)
+    return () => clearTimeout(timer)
+  }, [searchTerm])
 
   // Fetch published events using TanStack Query
   const { data, isLoading, isError, refetch } = useQuery({
@@ -39,10 +46,10 @@ export const EventList = () => {
     return events.filter((event) => {
       // Search matching
       const matchesSearch =
-        searchTerm.trim() === '' ||
-        event.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        event.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        event.venue?.toLowerCase().includes(searchTerm.toLowerCase())
+        debouncedSearch.trim() === '' ||
+        event.title?.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+        event.description?.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+        event.venue?.toLowerCase().includes(debouncedSearch.toLowerCase())
 
       if (!matchesSearch) return false
 
@@ -66,7 +73,7 @@ export const EventList = () => {
 
       return true
     })
-  }, [events, searchTerm, selectedFilter])
+  }, [events, debouncedSearch, selectedFilter])
 
   // Helper to compute event capacity & spots left
   const getCapacityInfo = (event) => {
@@ -180,14 +187,6 @@ export const EventList = () => {
               <List className="w-4 h-4" />
             </button>
           </div>
-
-          <Link
-            to="/lookup"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap"
-          >
-            <Ticket className="w-3.5 h-3.5" />
-            <span>My Ticket</span>
-          </Link>
         </div>
       </div>
 
@@ -300,7 +299,7 @@ export const EventList = () => {
       )}
 
       {!isLoading && !isError && filteredEvents.length > 0 && viewMode === 'grid' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredEvents.map((event) => {
             const { capacity, spotsLeft, isFull } = getCapacityInfo(event)
             const initials = (event.title || 'Event')
@@ -314,7 +313,7 @@ export const EventList = () => {
               <div
                 key={event.id}
                 onClick={() => navigate(`/events/${event.id}`)}
-                className="group bg-white rounded-2xl border border-slate-200/80 p-2.5 flex flex-col hover:border-primary-300 hover:shadow-md transition-all duration-150 cursor-pointer"
+                className="group rounded-2xl p-1.5 flex flex-col hover:bg-white/70 transition-all duration-150 cursor-pointer"
               >
                 {/* Concentric inner banner (outer rounded-2xl - padding = rounded-xl) */}
                 <div
@@ -327,6 +326,8 @@ export const EventList = () => {
                     <img
                       src={event.imageUrl}
                       alt={event.title}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (

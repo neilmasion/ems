@@ -12,7 +12,8 @@ import {
   Download,
   ArrowLeft,
   AlertTriangle,
-  QrCode
+  QrCode,
+  Copy
 } from 'lucide-react'
 import { getTicketByCode, lookupTicket } from '../../lib/api'
 import { formatManila } from '../../lib/date'
@@ -109,17 +110,22 @@ export const Ticket = () => {
     ticket.qr ||
     `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(code)}`
 
+  const handleCopyCode = () => {
+    navigator.clipboard.writeText(code)
+    toast.success('Ticket code copied!')
+  }
+
   return (
     <AttendeeLayout>
-      <div className="max-w-md mx-auto py-4">
+      <div className="max-w-4xl mx-auto space-y-5">
         {/* Top actions */}
-        <div className="flex items-center justify-between mb-6 no-print">
+        <div className="flex items-center justify-between no-print">
           <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-primary-600 transition-colors"
+            to="/events"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-600 hover:text-primary-600 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Events</span>
+            <span>Back to events</span>
           </Link>
 
           <div className="flex items-center gap-2">
@@ -132,109 +138,93 @@ export const Ticket = () => {
           </div>
         </div>
 
-        {/* Ticket Container with Tear-off effect */}
-        <div className="relative bg-white rounded-3xl shadow-xl border border-gray-200 overflow-hidden">
-          {/* Top Ticket Header Banner */}
-          <div className="bg-primary-700 text-white p-6 sm:p-7 relative">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-semibold text-primary-100">
-                Event Ticket
-              </span>
+        {/* Physical-Style White Event Ticket (matching reference) */}
+        <div className="relative bg-white rounded-xl border border-slate-300 shadow-sm overflow-hidden flex flex-col md:flex-row">
+          {/* Left Main Ticket Body */}
+          <div className="flex-1 p-6 sm:p-8 flex flex-col justify-between min-h-[240px]">
+            <div>
+              <div className="flex items-start justify-between gap-3 mb-2">
+                <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-slate-950 leading-tight">
+                  {event?.title || ticket.eventTitle || 'Event Ticket'}
+                </h1>
 
-              {isCancelled ? (
-                <Badge variant="danger" size="sm">Cancelled</Badge>
-              ) : isCheckedIn ? (
-                <Badge variant="success" size="sm" withDot>Checked In</Badge>
-              ) : isWaitlisted ? (
-                <Badge variant="info" size="sm" withDot>
-                  Waitlisted {ticket.waitlistPosition ? `#${ticket.waitlistPosition}` : ''}
-                </Badge>
-              ) : (
-                <Badge variant="purple" size="sm" withDot>Confirmed</Badge>
-              )}
-            </div>
+                {isCancelled ? (
+                  <Badge variant="danger" size="sm">Cancelled</Badge>
+                ) : isCheckedIn ? (
+                  <Badge variant="success" size="sm" withDot>Checked In</Badge>
+                ) : isWaitlisted ? (
+                  <Badge variant="info" size="sm" withDot>
+                    Waitlisted {ticket.waitlistPosition ? `#${ticket.waitlistPosition}` : ''}
+                  </Badge>
+                ) : (
+                  <Badge variant="purple" size="sm" withDot>Confirmed</Badge>
+                )}
+              </div>
 
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight leading-snug mb-3">
-              {event?.title || ticket.eventTitle || 'Event Ticket'}
-            </h1>
-
-            <div className="space-y-1.5 text-xs text-primary-100">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 shrink-0 text-primary-300" />
-                <span>
+              <div className="font-mono text-xs sm:text-sm text-slate-700 uppercase tracking-wide space-y-0.5 mt-3 tabular-nums">
+                <p>
                   {formatManila(event?.startsAt || event?.startDate || ticket.eventDate, 'MMM d, yyyy · h:mm a')}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 shrink-0 text-primary-300" />
-                <span className="truncate">
+                </p>
+                <p className="text-slate-600">
                   {event?.venue || ticket.eventVenue || 'Venue Announced Soon'}
-                </span>
+                </p>
               </div>
+            </div>
+
+            <div className="mt-8 pt-4 border-t border-slate-100 font-mono text-xs uppercase tracking-wider text-slate-700 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-bold text-slate-900">
+                  {ticket.name || ticket.fullName || ticket.attendeeName || 'Guest'}
+                </p>
+                <p className="text-[11px] text-slate-500 normal-case">
+                  {ticket.email || email || ''}
+                </p>
+              </div>
+              <span className="text-xs font-bold text-slate-900">
+                GENERAL ADMISSION · FREE
+              </span>
             </div>
           </div>
 
-          {/* Tear-Off Divider with semi-circles */}
-          <div className="relative my-0 py-3 bg-white flex items-center justify-between">
-            {/* Left Notch */}
-            <div className="absolute -left-3.5 w-7 h-7 bg-gray-50 rounded-full border-r border-gray-200 shadow-inner z-10" />
-            {/* Dotted Line */}
-            <div className="w-full border-b-2 border-dashed border-gray-200 mx-5" />
-            {/* Right Notch */}
-            <div className="absolute -right-3.5 w-7 h-7 bg-gray-50 rounded-full border-l border-gray-200 shadow-inner z-10" />
+          {/* Perforated Divider with Rotated Ticket Code */}
+          <div className="relative flex md:flex-col items-center justify-center border-t-2 md:border-t-0 md:border-l-2 border-dashed border-slate-300 md:w-10 py-2 md:py-0">
+            <div className="hidden md:block absolute -top-3 -left-3 w-6 h-6 rounded-full bg-[#f4f7fe] border-b border-slate-300" />
+            <div className="hidden md:block absolute -bottom-3 -left-3 w-6 h-6 rounded-full bg-[#f4f7fe] border-t border-slate-300" />
+            <span className="font-mono text-[11px] font-bold tracking-[0.2em] text-slate-500 md:-rotate-90 whitespace-nowrap select-all">
+              {code}
+            </span>
           </div>
 
-          {/* Attendee & QR Section */}
-          <div className="px-6 pb-6 pt-2 text-center bg-white">
-            {/* Attendee Name */}
-            <div className="mb-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Ticket Holder
-              </p>
-              <h2 className="text-lg font-bold text-gray-900 mt-0.5">
-                {ticket.name || ticket.fullName || ticket.attendeeName || 'Guest'}
-              </h2>
-              <p className="text-xs text-gray-500 font-mono">
-                {ticket.email || email || ''}
-              </p>
-            </div>
-
-            {/* QR Code Container */}
-            <div className="inline-block p-4 rounded-2xl bg-white border-2 border-gray-100 shadow-sm mb-3">
-              <img
-                src={qrCodeSrc}
-                alt={`QR code for ticket ${code}`}
-                className="w-48 h-48 mx-auto object-contain select-none"
-              />
-            </div>
-
-            {/* Ticket Code Prominent Display */}
-            <div className="mb-4">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">
-                Ticket Code
-              </p>
-              <p className="text-xl font-mono font-black text-primary-700 tracking-widest mt-0.5">
-                {code}
-              </p>
-            </div>
-
-            {/* Status explanation */}
-            {isWaitlisted ? (
-              <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800 font-medium mb-3">
-                You are currently on the waitlist. You will be notified if a slot opens up.
-              </div>
-            ) : isCheckedIn ? (
-              <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-xs text-green-800 font-medium mb-3">
-                Ticket has been verified and checked in at the entrance.
-              </div>
-            ) : null}
-
-            {/* Save tip */}
-            <p className="text-xs text-gray-400 leading-relaxed no-print">
-              💡 <span className="font-semibold text-gray-500">Save this ticket:</span> Take a screenshot or show this QR code at the check-in gate.
-            </p>
+          {/* Right White QR Stub */}
+          <div className="md:w-64 p-6 flex flex-col items-center justify-center text-center bg-white">
+            <img
+              src={qrCodeSrc}
+              alt={`QR code for ticket ${code}`}
+              className="w-40 h-40 object-contain select-none mb-2.5"
+            />
+            <button
+              type="button"
+              onClick={handleCopyCode}
+              title="Copy ticket code"
+              className="inline-flex items-center gap-1.5 font-mono text-xs font-bold tracking-[0.18em] text-slate-900 hover:text-primary-600 transition-colors cursor-pointer"
+            >
+              <span>{code}</span>
+              <Copy className="w-3 h-3 text-slate-400" />
+            </button>
           </div>
         </div>
+
+        {/* Status notice (only shown if waitlisted or checked in) */}
+        {isWaitlisted && (
+          <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800 font-medium text-center">
+            You are currently on the waitlist. You will be notified if a slot opens up.
+          </div>
+        )}
+        {isCheckedIn && (
+          <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-xs text-green-800 font-medium text-center">
+            Ticket has been verified and checked in at the entrance.
+          </div>
+        )}
       </div>
     </AttendeeLayout>
   )

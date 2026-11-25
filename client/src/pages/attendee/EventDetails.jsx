@@ -7,11 +7,12 @@ import {
   MapPin,
   Users,
   ArrowLeft,
+  ArrowRight,
   Share2,
   CheckCircle,
   AlertCircle
 } from 'lucide-react'
-import { getEvent } from '../../lib/api'
+import { getEvent, getEvents } from '../../lib/api'
 import { formatManila, formatManilaRange } from '../../lib/date'
 import AttendeeLayout from '../../components/layout/AttendeeLayout'
 import Button from '../../components/ui/Button'
@@ -29,8 +30,17 @@ export const EventDetails = () => {
     enabled: Boolean(id)
   })
 
+  const { data: allEventsData } = useQuery({
+    queryKey: ['events', 'public'],
+    queryFn: () => getEvents()
+  })
+
   // Normalize event
   const event = data?.event || data?.data || data
+  const allEvents = Array.isArray(allEventsData)
+    ? allEventsData
+    : allEventsData?.events || allEventsData?.data || []
+  const relatedEvents = allEvents.filter((item) => item.id !== id).slice(0, 3)
 
   if (isLoading) {
     return (
@@ -53,7 +63,7 @@ export const EventDetails = () => {
           <p className="text-sm text-gray-500 mb-6">
             The event you are looking for may have been removed or does not exist.
           </p>
-          <Button variant="primary" onClick={() => navigate('/')}>
+          <Button variant="primary" onClick={() => navigate('/events')}>
             Back to All Events
           </Button>
         </div>
@@ -103,11 +113,11 @@ export const EventDetails = () => {
 
   return (
     <AttendeeLayout>
-      <div className="max-w-4xl mx-auto space-y-8">
+      <div className="space-y-4">
         {/* Top Back Navigation */}
         <div className="flex items-center justify-between">
           <Link
-            to="/"
+            to="/events"
             className="inline-flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-primary-600 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -125,61 +135,72 @@ export const EventDetails = () => {
           </Button>
         </div>
 
-        {/* Hero Card */}
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
-          {event.imageUrl && (
-            <div className="h-56 sm:h-72 w-full bg-slate-100 overflow-hidden">
-              <img
-                src={event.imageUrl}
-                alt={event.title}
-                className="w-full h-full object-cover"
-              />
+        {/* Two-column fit-to-screen layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Column: Cover Image, Title, Description */}
+          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs">
+            {event.imageUrl && (
+              <div className="h-44 sm:h-48 w-full bg-slate-100 overflow-hidden">
+                <img
+                  src={event.imageUrl}
+                  alt={event.title}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+
+            {/* Title & Description Section */}
+            <div className="p-5 space-y-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  {isPast ? (
+                    <Badge variant="gray" size="sm">Past Event</Badge>
+                  ) : isOngoing ? (
+                    <Badge variant="success" size="sm" withDot>Happening Now</Badge>
+                  ) : isFull ? (
+                    <Badge variant="danger" size="sm">Capacity Reached</Badge>
+                  ) : (
+                    <Badge variant="purple" size="sm" withDot>Upcoming</Badge>
+                  )}
+
+                  {event.category && (
+                    <span className="text-xs bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full font-medium">
+                      {event.category}
+                    </span>
+                  )}
+                </div>
+
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-gray-900">
+                  {event.title}
+                </h1>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100">
+                <h2 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+                  About This Event
+                </h2>
+                <div className="prose prose-blue text-gray-700 max-w-none text-sm leading-relaxed whitespace-pre-line">
+                  {event.description || 'No description provided for this event.'}
+                </div>
+              </div>
             </div>
-          )}
-          {/* Header Banner */}
-          <div className="p-6 sm:p-8 border-b border-gray-100 bg-primary-700 text-white">
-            <div className="flex flex-wrap items-center gap-2 mb-3">
-              {isPast ? (
-                <Badge variant="gray" size="sm">Past Event</Badge>
-              ) : isOngoing ? (
-                <Badge variant="success" size="sm" withDot>Happening Now</Badge>
-              ) : isFull ? (
-                <Badge variant="danger" size="sm">Capacity Reached</Badge>
-              ) : (
-                <Badge variant="purple" size="sm" withDot>Upcoming</Badge>
-              )}
-
-              {event.category && (
-                <span className="text-xs bg-white/20 text-white px-2.5 py-0.5 rounded-full font-medium">
-                  {event.category}
-                </span>
-              )}
-            </div>
-
-            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white mb-4">
-              {event.title}
-            </h1>
-
-            <p className="text-primary-100 text-sm sm:text-base max-w-2xl">
-              Organized by Event Management System
-            </p>
           </div>
 
-          {/* Key Details Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-gray-100 border-b border-gray-100 bg-gray-50/50">
+          {/* Right Column: Schedule, Venue, Capacity & Registration CTA */}
+          <div className="lg:col-span-5 lg:sticky lg:top-24 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
             {/* Date */}
-            <div className="p-6 flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-primary-100 text-primary-700 flex items-center justify-center shrink-0">
-                <Calendar className="w-5 h-5" />
+            <div className="flex items-start gap-3.5">
+              <div className="w-9 h-9 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
+                <Calendar className="w-4 h-4" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                  Date
+                <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                  Date & Time
                 </p>
-                <p className="text-sm font-bold text-gray-900 mt-0.5">
+                <p className="text-sm font-bold text-gray-900 mt-0.5 tabular-nums">
                   {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy')}
                 </p>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-gray-500 tabular-nums">
                   {formatManila(event.startsAt || event.startDate, 'h:mm a')}
                   {(event.endsAt || event.endDate) && ` – ${formatManila(event.endsAt || event.endDate, 'h:mm a')}`}
                 </p>
@@ -187,105 +208,179 @@ export const EventDetails = () => {
             </div>
 
             {/* Venue */}
-            <div className="p-6 flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-primary-100 text-primary-700 flex items-center justify-center shrink-0">
-                <MapPin className="w-5 h-5" />
+            <div className="flex items-start gap-3.5 pt-3 border-t border-slate-100">
+              <div className="w-9 h-9 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
+                <MapPin className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
                   Location
                 </p>
-                <p className="text-sm font-bold text-gray-900 mt-0.5 truncate">
+                <p className="text-sm font-bold text-gray-900 mt-0.5">
                   {event.venue || 'To Be Announced'}
                 </p>
-                <p className="text-xs text-gray-500 truncate">
-                  Physical Venue
-                </p>
               </div>
             </div>
 
-            {/* Capacity / Spots */}
-            <div className="p-6 flex items-start gap-4">
-              <div className="w-10 h-10 rounded-xl bg-primary-100 text-primary-700 flex items-center justify-center shrink-0">
-                <Users className="w-5 h-5" />
-              </div>
-              <div className="flex-1">
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                  Capacity
-                </p>
-                <p className="text-sm font-bold text-gray-900 mt-0.5 tabular-nums">
-                  {capacity > 0 ? (
-                    isFull ? (
-                      <span className="text-red-600 font-bold">Event is Full</span>
-                    ) : (
-                      <span>{spotsLeft} spots available</span>
-                    )
-                  ) : (
-                    'Open Admission'
-                  )}
-                </p>
-                <p className="text-xs text-slate-600 tabular-nums">
-                  {registeredCount} / {capacity || '∞'} registered
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Spots Progress Bar */}
-          {capacity > 0 && (
-            <div className="px-6 sm:px-8 py-4 bg-gray-50 border-b border-gray-100">
-              <div className="flex justify-between items-center text-xs font-medium text-slate-600 mb-1.5 tabular-nums">
-                <span>Capacity</span>
-                <span>{fillPercentage}% filled</span>
-              </div>
-              <div className="w-full bg-gray-200 h-2.5 rounded-full overflow-hidden">
-                <div
-                  className={clsx('h-full rounded-full transition-all duration-500', progressColor)}
-                  style={{ width: `${fillPercentage}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Description Section */}
-          <div className="p-6 sm:p-8">
-            <h2 className="text-lg font-bold text-gray-900 mb-4">About This Event</h2>
-            <div className="prose prose-blue text-gray-700 max-w-none text-sm leading-relaxed whitespace-pre-line">
-              {event.description || 'No description provided for this event.'}
-            </div>
-          </div>
-
-          {/* Action / Registration Footer */}
-          <div className="p-6 sm:p-8 bg-gray-50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
-            {isPast ? (
-              <div className="w-full text-center py-2 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-sm font-semibold">
-                This event has ended. Registrations are closed.
-              </div>
-            ) : (
-              <>
-                <div>
-                  <p className="text-sm font-semibold text-gray-900">
-                    Ready to attend?
+            {/* Capacity */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-start gap-3.5">
+                <div className="w-9 h-9 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div className="flex-1">
+                  <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                    Capacity
                   </p>
+                  <p className="text-sm font-bold text-gray-900 mt-0.5 tabular-nums">
+                    {capacity > 0 ? (
+                      isFull ? (
+                        <span className="text-red-600 font-bold">Event is Full</span>
+                      ) : (
+                        <span>{spotsLeft} spots available</span>
+                      )
+                    ) : (
+                      'Open Admission'
+                    )}
+                  </p>
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    {registeredCount} / {capacity || '∞'} registered
+                  </p>
+                </div>
+              </div>
+
+              {capacity > 0 && (
+                <div>
+                  <div className="flex justify-between items-center text-[11px] font-medium text-slate-500 mb-1 tabular-nums">
+                    <span>Filled</span>
+                    <span>{fillPercentage}%</span>
+                  </div>
+                  <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
+                    <div
+                      className={clsx('h-full rounded-full transition-all duration-500', progressColor)}
+                      style={{ width: `${fillPercentage}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Action / Registration CTA */}
+            <div className="pt-3 border-t border-slate-100">
+              {isPast ? (
+                <div className="w-full text-center py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-semibold">
+                  This event has ended. Registrations are closed.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
                   <p className="text-xs text-gray-500">
                     Registration is free and takes less than a minute.
                   </p>
-                </div>
-
-                <div className="w-full sm:w-auto">
                   <Button
                     size="lg"
                     disabled={isFull}
                     onClick={() => navigate(`/events/${event.id}/register`)}
-                    className="w-full sm:w-auto min-w-[180px]"
+                    className="w-full"
                   >
                     {isFull ? 'Event Full' : 'Register Now'}
                   </Button>
                 </div>
-              </>
-            )}
+              )}
+            </div>
           </div>
         </div>
+
+        {/* You May Also Like */}
+        {relatedEvents.length > 0 && (
+          <section className="pt-4 border-t border-blue-100/80 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">
+                You may also like
+              </h2>
+              <Link
+                to="/events"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:text-primary-700 transition-colors"
+              >
+                <span>View all events</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {relatedEvents.map((item) => {
+                const itemCapacity = item.capacity ?? 0
+                const itemCount = item.confirmedCount ?? item._count?.registrations ?? 0
+                const itemSpotsLeft = Math.max(0, itemCapacity - itemCount)
+                const itemIsFull = itemCapacity > 0 && itemSpotsLeft === 0
+                const itemInitials = (item.title || 'Event')
+                  .split(' ')
+                  .map((n) => n[0])
+                  .join('')
+                  .toUpperCase()
+                  .slice(0, 2)
+
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => navigate(`/events/${item.id}`)}
+                    className="group bg-white rounded-2xl border border-slate-200/80 p-2.5 flex flex-col hover:border-primary-300 hover:shadow-md transition-all duration-150 cursor-pointer"
+                  >
+                    <div
+                      className={clsx(
+                        'h-28 w-full rounded-xl flex items-center justify-center relative overflow-hidden select-none',
+                        item.imageUrl ? 'bg-slate-100' : 'bg-primary-600'
+                      )}
+                    >
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <span className="text-2xl font-extrabold text-white/95 tracking-wider">
+                          {itemInitials}
+                        </span>
+                      )}
+
+                      <div className="absolute bottom-2 right-2">
+                        {itemIsFull ? (
+                          <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-red-600 text-white shadow-sm uppercase">
+                            Full
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-white/95 text-slate-800 shadow-sm tabular-nums">
+                            {itemSpotsLeft} of {itemCapacity} left
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="px-1.5 pt-2.5 pb-1">
+                      <h3 className="font-bold text-slate-900 text-sm group-hover:text-primary-600 transition-colors line-clamp-1">
+                        {item.title}
+                      </h3>
+                      <div className="mt-1 space-y-0.5 text-xs text-slate-500">
+                        <div className="flex items-center gap-1.5 tabular-nums">
+                          <Calendar className="w-3.5 h-3.5 text-primary-600 shrink-0" />
+                          <span className="truncate">
+                            {formatManila(item.startsAt || item.startDate, 'MMM d, yyyy · h:mm a')}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">{item.venue || 'TBA'}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
       </div>
     </AttendeeLayout>
   )

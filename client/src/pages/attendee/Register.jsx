@@ -146,45 +146,66 @@ export const Register = () => {
 
   return (
     <AttendeeLayout>
-      <div className="max-w-xl mx-auto py-4">
+      <div className="space-y-4">
         {/* Navigation */}
         <Link
           to={`/events/${id}`}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-primary-600 transition-colors mb-6"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-primary-600 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to event details</span>
         </Link>
 
-        {/* Card Container */}
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-          {/* Event Header Summary */}
-          <div className="p-6 bg-primary-700 text-white">
-            <span className="text-xs font-bold uppercase tracking-wider text-primary-200">
-              Event Registration
-            </span>
-            <h1 className="text-xl sm:text-2xl font-bold mt-1">
-              {event?.title || 'Loading event...'}
-            </h1>
-
-            {event && (
-              <div className="mt-3 flex flex-col gap-1 text-xs text-primary-100">
-                <div className="flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>{formatManila(event.startsAt || event.startDate, 'MMM d, yyyy · h:mm a')}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>{event.venue || 'TBA'}</span>
-                </div>
+        {/* Two-column fit-to-screen layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Column: Event Summary */}
+          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs">
+            {event?.imageUrl && (
+              <div className="h-36 w-full bg-slate-100 overflow-hidden">
+                <img
+                  src={event.imageUrl}
+                  alt={event.title}
+                  className="w-full h-full object-cover"
+                />
               </div>
             )}
+
+            <div className="p-5 space-y-3">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-primary-600">
+                  Event Registration
+                </span>
+                <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5 leading-snug">
+                  {event?.title || 'Loading event...'}
+                </h1>
+              </div>
+
+              {event && (
+                <div className="pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
+                  <div className="flex items-center gap-2 tabular-nums">
+                    <Calendar className="w-4 h-4 text-primary-600 shrink-0" />
+                    <span>{formatManila(event.startsAt || event.startDate, 'MMM d, yyyy · h:mm a')}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>{event.venue || 'TBA'}</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-slate-100 text-xs text-slate-500 leading-relaxed">
+                No account required. Once registered, you will receive an instant QR ticket code for door check-in.
+              </div>
+            </div>
           </div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
+          {/* Right Column: Registration Form */}
+          <form
+            onSubmit={handleSubmit}
+            className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4"
+          >
             {serverError && (
-              <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-red-800 text-sm">
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-red-800 text-sm">
                 <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
                 <div className="flex-1">
                   <p className="font-semibold">Unable to register</p>
@@ -205,35 +226,37 @@ export const Register = () => {
               icon={User}
             />
 
-            {/* Email Address */}
-            <Input
-              label="Email Address"
-              name="email"
-              type="email"
-              placeholder="e.g. maria.santos@example.com"
-              required
-              helperText="Your ticket and confirmation will be sent here."
-              value={formData.email}
-              onChange={handleChange}
-              error={errors.email}
-              icon={Mail}
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Email Address */}
+              <Input
+                label="Email Address"
+                name="email"
+                type="email"
+                placeholder="e.g. maria@example.com"
+                required
+                helperText="Your ticket will be sent here."
+                value={formData.email}
+                onChange={handleChange}
+                error={errors.email}
+                icon={Mail}
+              />
 
-            {/* Mobile Number */}
-            <Input
-              label="Mobile Number (PH)"
-              name="mobileNumber"
-              type="tel"
-              placeholder="09XXXXXXXXX"
-              required
-              helperText="Format: 09XXXXXXXXX (11 digits)"
-              value={formData.mobileNumber}
-              onChange={handleChange}
-              error={errors.mobileNumber}
-              icon={Phone}
-            />
+              {/* Mobile Number */}
+              <Input
+                label="Mobile Number (PH)"
+                name="mobileNumber"
+                type="tel"
+                placeholder="09XXXXXXXXX"
+                required
+                helperText="Format: 09XXXXXXXXX (11 digits)"
+                value={formData.mobileNumber}
+                onChange={handleChange}
+                error={errors.mobileNumber}
+                icon={Phone}
+              />
+            </div>
 
-            <div className="pt-4">
+            <div className="pt-2">
               <Button
                 type="submit"
                 size="lg"
@@ -245,7 +268,7 @@ export const Register = () => {
               </Button>
             </div>
 
-            <p className="text-center text-xs text-gray-400 mt-4">
+            <p className="text-center text-xs text-gray-400">
               By registering, you agree to receive event notices and updates.
             </p>
           </form>
