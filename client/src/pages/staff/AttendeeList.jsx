@@ -244,21 +244,26 @@ export const AttendeeList = () => {
       title="Attendees"
       subtitle={event?.title || 'Attendee Management'}
       action={
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             variant="secondary"
             size="sm"
             onClick={handleExportCSV}
             icon={Download}
+            className="whitespace-nowrap !px-2.5 sm:!px-3.5"
+            aria-label="Export CSV"
+            title="Export CSV"
           >
-            Export CSV
+            <span className="hidden sm:inline">Export CSV</span>
           </Button>
           <Button
             variant="primary"
             size="sm"
             onClick={() => navigate(`/staff/events/${eventId}/checkin`)}
+            className="whitespace-nowrap"
           >
-            Open Check-In
+            <span className="sm:hidden">Check-In</span>
+            <span className="hidden sm:inline">Open Check-In</span>
           </Button>
         </div>
       }

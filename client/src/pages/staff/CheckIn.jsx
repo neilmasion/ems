@@ -30,9 +30,10 @@ export const CheckIn = () => {
   const [checkInResult, setCheckInResult] = useState(null)
   const [recentCheckIns, setRecentCheckIns] = useState([])
 
-  const autoClearTimerRef = useRef(null)
+  const scanCooldownTimerRef = useRef(null)
   const qrScannerRef = useRef(null)
   const scanLockRef = useRef(false)
+  const lastScannedRef = useRef({ code: '', time: 0 })
 
   // Fetch events list for selector
   const { data: eventsData, isLoading: isEventsLoading } = useQuery({
@@ -64,16 +65,16 @@ export const CheckIn = () => {
     }
   }, [paramEventId])
 
-  // Clear result timer helper (~2 seconds for camera scan loop, 4s for manual entry)
-  const scheduleAutoClear = (isCameraScan = false) => {
-    if (autoClearTimerRef.current) {
-      clearTimeout(autoClearTimerRef.current)
+  // Keep result banner visible until another QR code is scanned, event changes, or dismissed;
+  // unlock camera after ~2s so the next attendee can be scanned.
+  const scheduleScanCooldown = (isCameraScan = false) => {
+    if (!isCameraScan) return
+    if (scanCooldownTimerRef.current) {
+      clearTimeout(scanCooldownTimerRef.current)
     }
-    const durationMs = isCameraScan ? 2000 : 4000
-    autoClearTimerRef.current = setTimeout(() => {
-      setCheckInResult(null)
+    scanCooldownTimerRef.current = setTimeout(() => {
       scanLockRef.current = false
-    }, durationMs)
+    }, 2000)
   }
 
   // Play audio beep feedback
@@ -121,7 +122,7 @@ export const CheckIn = () => {
     }
 
     setIsSubmitting(true)
-    scheduleAutoClear(isCameraScan)
+    scheduleScanCooldown(isCameraScan)
 
     try {
       const response = await checkIn(selectedEventId, code)
@@ -246,14 +247,6 @@ export const CheckIn = () => {
           }
         })
       } else if (data?.result === 'wrong_event' && data?.ticketEventTitle) {
-        if (isCameraScan) {
-          scheduleAutoClear(false)
-          if (autoClearTimerRef.current) clearTimeout(autoClearTimerRef.current)
-          autoClearTimerRef.current = setTimeout(() => {
-            setCheckInResult(null)
-            scanLockRef.current = false
-          }, 8000)
-        }
         setCheckInResult({
           type: 'warning',
           title: 'Wrong Event Selected',
@@ -320,13 +313,46 @@ export const CheckIn = () => {
 
   // Camera scanner lifecycle
   useEffect(() => {
+    let isCancelled = false
     let html5QrCode = null
+    const scannerElementId = 'qr-reader-container'
+
+    const stopScannerSafely = (scanner) => {
+      if (!scanner) return
+      try {
+        if (scanner.isScanning) {
+          scanner
+            .stop()
+            .then(() => {
+              try {
+                if (document.getElementById(scannerElementId)) {
+                  scanner.clear()
+                }
+              } catch {
+                // Ignore DOM clear errors if container already unmounted
+              }
+            })
+            .catch(() => {})
+        } else {
+          try {
+            if (document.getElementById(scannerElementId)) {
+              scanner.clear()
+            }
+          } catch {
+            // Ignore
+          }
+        }
+      } catch {
+        // Ignore scanner state errors
+      }
+    }
 
     if (activeTab === 'camera') {
       setCameraError('')
-      const scannerElementId = 'qr-reader-container'
 
       const timer = setTimeout(() => {
+        if (isCancelled || !document.getElementById(scannerElementId)) return
+
         try {
           html5QrCode = new Html5Qrcode(scannerElementId)
           qrScannerRef.current = html5QrCode
@@ -342,51 +368,69 @@ export const CheckIn = () => {
               { facingMode: 'environment' },
               config,
               (decodedText) => {
-                if (scanLockRef.current) return
+                if (isCancelled) return
+                const normalized = decodedText?.trim().toUpperCase() || ''
+                const now = Date.now()
+                if (
+                  scanLockRef.current ||
+                  (normalized &&
+                    lastScannedRef.current.code === normalized &&
+                    now - lastScannedRef.current.time < 5000)
+                ) {
+                  return
+                }
                 scanLockRef.current = true
+                lastScannedRef.current = { code: normalized, time: now }
                 processCheckIn(decodedText, true)
               },
               () => {}
             )
+            .then(() => {
+              // If user navigated away or switched tabs while permission prompt was open, stop immediately
+              if (isCancelled) {
+                stopScannerSafely(html5QrCode)
+              }
+            })
             .catch((err) => {
+              if (isCancelled) return
               console.error('Camera start failed:', err)
               setCameraError(
                 'Camera access was denied or is not supported. Please use Type code or grant camera permission.'
               )
             })
         } catch (err) {
-          console.error('QR scanner setup error:', err)
-          setCameraError('Unable to initialize camera scanner.')
+          if (!isCancelled) {
+            console.error('QR scanner setup error:', err)
+            setCameraError('Unable to initialize camera scanner.')
+          }
         }
       }, 300)
 
       return () => {
+        isCancelled = true
         clearTimeout(timer)
         scanLockRef.current = false
-        if (html5QrCode && html5QrCode.isScanning) {
-          html5QrCode.stop().catch(() => {}).finally(() => {
-            html5QrCode.clear()
-          })
-        }
+        const scannerToStop = html5QrCode || qrScannerRef.current
+        qrScannerRef.current = null
+        stopScannerSafely(scannerToStop)
       }
     } else {
       scanLockRef.current = false
-      if (qrScannerRef.current && qrScannerRef.current.isScanning) {
-        qrScannerRef.current.stop().catch(() => {}).finally(() => {
-          qrScannerRef.current.clear()
-        })
-      }
+      const scannerToStop = qrScannerRef.current
+      qrScannerRef.current = null
+      stopScannerSafely(scannerToStop)
     }
   }, [activeTab, selectedEventId])
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (autoClearTimerRef.current) {
-        clearTimeout(autoClearTimerRef.current)
+      if (scanCooldownTimerRef.current) {
+        clearTimeout(scanCooldownTimerRef.current)
       }
       if (qrScannerRef.current && qrScannerRef.current.isScanning) {
         qrScannerRef.current.stop().catch(() => {})
+        qrScannerRef.current = null
       }
     }
   }, [])
@@ -569,6 +613,7 @@ export const CheckIn = () => {
                   onClick={() => {
                     setCheckInResult(null)
                     scanLockRef.current = false
+                    lastScannedRef.current = { code: '', time: 0 }
                   }}
                   className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 underline cursor-pointer"
                 >

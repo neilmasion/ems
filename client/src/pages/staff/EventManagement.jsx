@@ -425,7 +425,7 @@ export const EventManagement = () => {
                         {isDraft ? (
                           <Button
                             variant="primary"
-                            size="sm"
+                            size="md"
                             isLoading={publishingId === event.id}
                             onClick={() =>
                               statusMutation.mutate({
@@ -433,19 +433,19 @@ export const EventManagement = () => {
                                 status: 'published'
                               })
                             }
-                            className="flex-1 justify-center"
+                            className="flex-1 justify-center min-h-[44px]"
                           >
                             Publish
                           </Button>
                         ) : (
                           <Button
                             variant="primary"
-                            size="sm"
+                            size="md"
                             icon={QrCode}
                             onClick={() =>
                               navigate(`/staff/events/${event.id}/checkin`)
                             }
-                            className="flex-1 justify-center"
+                            className="flex-1 justify-center min-h-[44px]"
                           >
                             Check in
                           </Button>
@@ -453,12 +453,12 @@ export const EventManagement = () => {
 
                         <Button
                           variant="secondary"
-                          size="sm"
+                          size="md"
                           icon={Users}
                           onClick={() =>
                             navigate(`/staff/events/${event.id}/attendees`)
                           }
-                          className="flex-1 justify-center"
+                          className="flex-1 justify-center min-h-[44px]"
                         >
                           Attendees
                         </Button>
@@ -468,7 +468,7 @@ export const EventManagement = () => {
                           onClick={() => openEditModal(event)}
                           title="Edit event"
                           aria-label={`Edit ${event.title}`}
-                          className="w-9 h-9 shrink-0 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+                          className="w-11 h-11 shrink-0 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
