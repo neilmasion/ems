@@ -271,18 +271,24 @@ export const EventDetails = () => {
                 <div className="w-full text-center py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-semibold">
                   This event has ended. Registrations are closed.
                 </div>
+              ) : event.status && event.status !== 'published' ? (
+                <div className="w-full text-center py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold">
+                  Registrations are currently closed for this event.
+                </div>
               ) : (
                 <div className="space-y-2.5">
                   <p className="text-xs text-gray-500">
-                    Registration is free and takes less than a minute.
+                    {isFull
+                      ? 'This event has reached full capacity. You can join the waitlist and be promoted if a spot opens.'
+                      : 'Registration is free and takes less than a minute.'}
                   </p>
                   <Button
                     size="lg"
-                    disabled={isFull}
+                    variant={isFull ? 'secondary' : 'primary'}
                     onClick={() => navigate(`/events/${event.id}/register`)}
                     className="w-full"
                   >
-                    {isFull ? 'Event Full' : 'Register Now'}
+                    {isFull ? 'Join Waitlist' : 'Register Now'}
                   </Button>
                 </div>
               )}

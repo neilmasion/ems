@@ -31,6 +31,9 @@ export const Register = () => {
   })
 
   const event = data?.event || data?.data || data
+  const eventCapacity = Number(event?.capacity) || 0
+  const eventConfirmed = event?.confirmedCount ?? event?._count?.registrations ?? 0
+  const isEventFull = eventCapacity > 0 && eventConfirmed >= eventCapacity
 
   // Form State
   const [formData, setFormData] = useState({
@@ -100,7 +103,11 @@ export const Register = () => {
       }
 
       const res = await registerForEvent(id, payload)
-      toast.success('Registration successful! Redirecting to ticket...')
+      if ((res.registration?.status || '').toLowerCase() === 'waitlisted') {
+        toast.success(`Added to waitlist (#${res.registration?.waitlistPosition || ''})!`)
+      } else {
+        toast.success('Registration successful! Redirecting to ticket...')
+      }
 
       // Extract ticket code from API response
       const ticketCode =
@@ -194,7 +201,9 @@ export const Register = () => {
               )}
 
               <div className="pt-3 border-t border-slate-100 text-xs text-slate-500 leading-relaxed">
-                No account required. Once registered, you will receive an instant QR ticket code for door check-in.
+                {isEventFull
+                  ? 'This event is currently at full capacity. Submitting this form will place you on the waitlist.'
+                  : 'No account required. Once registered, you will receive an instant QR ticket code for door check-in.'}
               </div>
             </div>
           </div>
@@ -265,7 +274,7 @@ export const Register = () => {
                 isLoading={isSubmitting}
                 icon={Ticket}
               >
-                Confirm Registration
+                Confirm {isEventFull ? 'Waitlist Entry' : 'Registration'}
               </Button>
             </div>
 

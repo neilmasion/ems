@@ -84,6 +84,75 @@ router.get('/tickets/:code', ticketLookupLimiter, async (req, res, next) => {
   }
 });
 
+/**
+ * POST /api/events/tickets/:code/cancel
+ * Public attendee self-cancellation using ticketCode + email.
+ * Checked-in registrations cannot be cancelled.
+ */
+router.post('/tickets/:code/cancel', ticketLookupLimiter, async (req, res, next) => {
+  try {
+    const emailRaw = req.body?.email || req.query?.email;
+    if (!emailRaw || typeof emailRaw !== 'string' || !emailRaw.trim()) {
+      return res.status(400).json({ error: 'Email is required to cancel a registration' });
+    }
+
+    const email = emailRaw.trim().toLowerCase();
+    const ticketCode = req.params.code.trim();
+
+    const registration = await prisma.registration.findFirst({
+      where: { ticketCode, email }
+    });
+
+    if (!registration) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+
+    if (registration.status === 'cancelled') {
+      return res.status(400).json({ error: 'Registration is already cancelled' });
+    }
+
+    if (registration.checkedInAt !== null) {
+      return res.status(400).json({ error: 'Checked-in registrations cannot be cancelled' });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const cancelled = await tx.registration.update({
+        where: { id: registration.id },
+        data: {
+          status: 'cancelled',
+          cancelledAt: new Date(),
+          waitlistPosition: null
+        }
+      });
+
+      const remainingWaitlist = await tx.registration.findMany({
+        where: { eventId: registration.eventId, status: 'waitlisted' },
+        orderBy: [{ waitlistPosition: 'asc' }, { registeredAt: 'asc' }]
+      });
+
+      for (let i = 0; i < remainingWaitlist.length; i++) {
+        if (remainingWaitlist[i].waitlistPosition !== i + 1) {
+          await tx.registration.update({
+            where: { id: remainingWaitlist[i].id },
+            data: { waitlistPosition: i + 1 }
+          });
+        }
+      }
+
+      return cancelled;
+    });
+
+    invalidatePublicEventsCache();
+
+    return res.json({
+      message: 'Registration cancelled successfully',
+      registration: updated
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Lightweight 10-second in-memory cache for public events list
 let publicEventsCache = { data: null, expiresAt: 0 };
 export function invalidatePublicEventsCache() {

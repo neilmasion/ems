@@ -37,7 +37,10 @@ export const Dashboard = () => {
           totalRegistered: ev.counts?.total ?? ev.totalRegistered ?? 0,
           confirmed: ev.counts?.confirmed ?? ev.confirmed ?? 0,
           waitlisted: ev.counts?.waitlisted ?? ev.waitlisted ?? 0,
+          cancelled: ev.counts?.cancelled ?? ev.cancelled ?? 0,
           checkedIn: ev.counts?.checkedIn ?? ev.checkedIn ?? 0,
+          hasStarted: ev.counts?.hasStarted ?? ev.hasStarted ?? (ev.startsAt ? new Date() >= new Date(ev.startsAt) : false),
+          noShows: ev.counts?.noShows ?? ev.noShows ?? null,
           spotsLeft: ev.counts?.spotsLeft ?? Math.max(0, (ev.capacity || 0) - (ev.counts?.confirmed ?? 0))
         }))
 
@@ -73,7 +76,18 @@ export const Dashboard = () => {
         ev.registeredCount ??
         0
       const waitlisted = ev.waitlisted ?? ev.counts?.waitlisted ?? 0
+      const cancelled = ev.cancelled ?? ev.counts?.cancelled ?? 0
       const checkedIn = ev.checkedIn ?? ev.counts?.checkedIn ?? ev._count?.checkIns ?? 0
+      const startVal = ev.startsAt || ev.startDate
+      const hasStarted = ev.hasStarted ?? ev.counts?.hasStarted ?? (startVal ? new Date() >= new Date(startVal) : false)
+      const noShows =
+        ev.noShows !== undefined
+          ? ev.noShows
+          : ev.counts?.noShows !== undefined
+          ? ev.counts.noShows
+          : hasStarted
+          ? Math.max(0, (Number(confirmed) || 0) - (Number(checkedIn) || 0))
+          : null
       const spotsLeft = ev.spotsLeft ?? ev.counts?.spotsLeft ?? Math.max(0, capacity - confirmed)
 
       return {
@@ -81,7 +95,10 @@ export const Dashboard = () => {
         capacity,
         confirmed: Number(confirmed) || 0,
         waitlisted: Number(waitlisted) || 0,
+        cancelled: Number(cancelled) || 0,
         checkedIn: Number(checkedIn) || 0,
+        hasStarted: Boolean(hasStarted),
+        noShows: noShows === null ? null : Number(noShows) || 0,
         spotsLeft: Number(spotsLeft) || 0
       }
     })
@@ -111,8 +128,14 @@ export const Dashboard = () => {
 
     const nextEvent = upcomingPublished[0] || publishedEvents[0] || events[0] || null
 
+    const upcomingCount = events.filter((e) => {
+      const endVal = e.endsAt || e.endDate || e.startsAt || e.startDate
+      return endVal ? new Date(endVal) >= now : false
+    }).length
+
     return {
       totalEvents: events.length,
+      upcomingCount,
       publishedCount: publishedEvents.length,
       draftCount: draftEvents.length,
       publishedRegistrations,
@@ -125,10 +148,17 @@ export const Dashboard = () => {
   }, [events])
 
   const filteredEvents = useMemo(() => {
+    const now = new Date()
     const sorted = [...events].sort(
       (a, b) => new Date(a.startsAt || a.startDate) - new Date(b.startsAt || b.startDate)
     )
     if (statusFilter === 'all') return sorted
+    if (statusFilter === 'upcoming') {
+      return sorted.filter((e) => {
+        const endVal = e.endsAt || e.endDate || e.startsAt || e.startDate
+        return endVal ? new Date(endVal) >= now : false
+      })
+    }
     return sorted.filter((e) => (e.status || '').toLowerCase() === statusFilter)
   }, [events, statusFilter])
 
@@ -296,9 +326,10 @@ export const Dashboard = () => {
               Events
             </h3>
 
-            <div className="inline-flex items-center p-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700">
+            <div className="inline-flex items-center p-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 overflow-x-auto max-w-full [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
               {[
                 { key: 'all', label: 'All', count: metrics.totalEvents },
+                { key: 'upcoming', label: 'Upcoming', count: metrics.upcomingCount },
                 { key: 'published', label: 'Published', count: metrics.publishedCount },
                 { key: 'draft', label: 'Draft', count: metrics.draftCount }
               ].map((tab) => {
@@ -380,26 +411,44 @@ export const Dashboard = () => {
                         </div>
                       </div>
 
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs tabular-nums">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-slate-500 dark:text-slate-400">Registered:</span>
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-3 gap-2 text-xs tabular-nums bg-slate-50/80 dark:bg-slate-800/40 rounded-xl p-2.5">
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Confirmed</span>
                             <span className="font-semibold text-slate-900 dark:text-white">
                               {event.confirmed}
                             </span>
                             <span className="text-slate-400 dark:text-slate-500">
-                              / {event.capacity || '∞'}
+                              {' '}/ {event.capacity || '∞'}
                             </span>
                             {isFull && (
-                              <span className="font-semibold text-primary-600 dark:text-primary-400">
+                              <span className="ml-1 font-semibold text-primary-600 dark:text-primary-400">
                                 Full
                               </span>
                             )}
                           </div>
                           <div>
-                            <span className="text-slate-500 dark:text-slate-400">Checked in: </span>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Waitlisted</span>
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {event.waitlisted}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Cancelled</span>
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {event.cancelled}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">Checked in</span>
                             <span className="font-semibold text-slate-900 dark:text-white">
                               {event.checkedIn}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[11px]">No-shows</span>
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {event.hasStarted ? (event.noShows ?? Math.max(0, event.confirmed - event.checkedIn)) : '—'}
                             </span>
                           </div>
                         </div>
@@ -454,9 +503,12 @@ export const Dashboard = () => {
                 <thead className="bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
                   <tr>
                     <th className="px-6 py-3">Event</th>
-                    <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3">Registered</th>
-                    <th className="px-6 py-3">Checked in</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Confirmed</th>
+                    <th className="px-4 py-3">Waitlist</th>
+                    <th className="px-4 py-3">Cancelled</th>
+                    <th className="px-4 py-3">Checked in</th>
+                    <th className="px-4 py-3">No-shows</th>
                     <th className="px-6 py-3 text-right" />
                   </tr>
                 </thead>
@@ -483,12 +535,12 @@ export const Dashboard = () => {
                           </div>
                         </td>
 
-                        <td className="px-6 py-4 whitespace-nowrap">
+                        <td className="px-4 py-4 whitespace-nowrap">
                           {getStatusBadge(event.status)}
                         </td>
 
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2 tabular-nums">
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 tabular-nums">
                             <span className="font-semibold text-slate-900 dark:text-white">
                               {event.confirmed}
                             </span>
@@ -502,7 +554,7 @@ export const Dashboard = () => {
                             )}
                           </div>
                           {event.capacity > 0 && (
-                            <div className="w-32 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                            <div className="w-24 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
                               <div
                                 className="h-full bg-primary-600 rounded-full transition-all duration-300"
                                 style={{ width: `${Math.min(100, fillRate)}%` }}
@@ -511,10 +563,34 @@ export const Dashboard = () => {
                           )}
                         </td>
 
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                        <td className="px-4 py-4 whitespace-nowrap tabular-nums">
+                          <span className="font-semibold text-slate-900 dark:text-white">
+                            {event.waitlisted}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-4 whitespace-nowrap tabular-nums">
+                          <span className="font-semibold text-slate-900 dark:text-white">
+                            {event.cancelled}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-4 whitespace-nowrap tabular-nums">
+                          <span className="font-semibold text-slate-900 dark:text-white">
                             {event.checkedIn}
                           </span>
+                        </td>
+
+                        <td className="px-4 py-4 whitespace-nowrap tabular-nums">
+                          {event.hasStarted ? (
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {event.noShows ?? Math.max(0, event.confirmed - event.checkedIn)}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 dark:text-slate-500" title="Shown after event starts">
+                              —
+                            </span>
+                          )}
                         </td>
 
                         <td className="px-6 py-4 text-right whitespace-nowrap">

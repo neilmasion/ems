@@ -74,6 +74,13 @@ export const getTicketByCode = async (code, email) => {
   return response.data
 }
 
+export const cancelTicketByAttendee = async (code, email) => {
+  const response = await api.post(`/events/tickets/${encodeURIComponent(code?.trim())}/cancel`, {
+    email: email?.trim()
+  })
+  return response.data
+}
+
 /* ==========================================================================
    AUTH API ENDPOINTS
    ========================================================================== */

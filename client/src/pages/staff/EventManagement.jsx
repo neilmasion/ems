@@ -48,7 +48,7 @@ export const EventManagement = () => {
     startDate: '',
     endDate: '',
     capacity: 50,
-    status: 'DRAFT'
+    status: 'draft'
   })
 
   // Status Change Confirmation Modal State
@@ -84,7 +84,12 @@ export const EventManagement = () => {
       closeModal()
     },
     onError: (err) => {
-      const msg = err.response?.data?.message || 'Failed to create event.'
+      const msg =
+        err.response?.data?.error ||
+        err.response?.data?.details?.[0]?.message ||
+        err.response?.data?.message ||
+        'Failed to create event.'
+      setFormErrors((prev) => ({ ...prev, submit: msg }))
       toast.error(msg)
     }
   })
@@ -94,11 +99,17 @@ export const EventManagement = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['staff', 'events'] })
       queryClient.invalidateQueries({ queryKey: ['staff', 'dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['events'] })
       toast.success('Event updated successfully!')
       closeModal()
     },
     onError: (err) => {
-      const msg = err.response?.data?.message || 'Failed to update event.'
+      const msg =
+        err.response?.data?.error ||
+        err.response?.data?.details?.[0]?.message ||
+        err.response?.data?.message ||
+        'Failed to update event.'
+      setFormErrors((prev) => ({ ...prev, submit: msg }))
       toast.error(msg)
     }
   })
@@ -146,7 +157,7 @@ export const EventManagement = () => {
       startDate: '',
       endDate: '',
       capacity: 50,
-      status: 'DRAFT'
+      status: 'draft'
     })
     setFormErrors({})
     setIsModalOpen(true)
@@ -608,7 +619,12 @@ export const EventManagement = () => {
         }
         size="lg"
       >
-        <form onSubmit={handleFormSubmit} className="space-y-4">
+        <form onSubmit={handleFormSubmit} noValidate className="space-y-4">
+          {formErrors.submit && (
+            <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl text-xs text-red-700 dark:text-red-300 font-medium">
+              {formErrors.submit}
+            </div>
+          )}
           <Input
             label="Event Title"
             name="title"
@@ -706,9 +722,9 @@ export const EventManagement = () => {
                 }
                 className="w-full rounded-lg border border-gray-300 py-2.5 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
               >
-                <option value="DRAFT">Draft (Unlisted)</option>
-                <option value="PUBLISHED">Published (Open)</option>
-                <option value="CLOSED">Closed (Archived)</option>
+                <option value="draft">Draft (Unlisted)</option>
+                <option value="published">Published (Open)</option>
+                <option value="closed">Closed (Stop registrations)</option>
               </select>
             </div>
           </div>

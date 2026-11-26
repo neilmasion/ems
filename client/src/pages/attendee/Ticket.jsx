@@ -1,6 +1,6 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useParams, useLocation, Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Printer,
   Calendar,
@@ -13,19 +13,23 @@ import {
   ArrowLeft,
   AlertTriangle,
   QrCode,
-  Copy
+  Copy,
+  XCircle
 } from 'lucide-react'
-import { getTicketByCode, lookupTicket } from '../../lib/api'
+import { getTicketByCode, lookupTicket, cancelTicketByAttendee } from '../../lib/api'
 import { formatManila } from '../../lib/date'
 import AttendeeLayout from '../../components/layout/AttendeeLayout'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
+import Modal from '../../components/ui/Modal'
 import toast from 'react-hot-toast'
 
 export const Ticket = () => {
   const { code } = useParams()
   const location = useLocation()
+  const queryClient = useQueryClient()
   const email = location.state?.email
+  const [showCancelModal, setShowCancelModal] = useState(false)
 
   // Fetch ticket details
   const { data, isLoading, isError } = useQuery({
@@ -48,6 +52,21 @@ export const Ticket = () => {
   // Normalize ticket & event information
   const ticket = data?.ticket || data?.registration || data?.data || data
   const event = ticket?.event || data?.event
+
+  const attendeeEmail = ticket?.email || email || ''
+
+  const cancelMutation = useMutation({
+    mutationFn: () => cancelTicketByAttendee(code, attendeeEmail),
+    onSuccess: () => {
+      toast.success('Registration cancelled')
+      setShowCancelModal(false)
+      queryClient.invalidateQueries({ queryKey: ['ticket', code] })
+      queryClient.invalidateQueries({ queryKey: ['events'] })
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.error || err.response?.data?.message || 'Failed to cancel registration')
+    }
+  })
 
   const handlePrint = () => {
     window.print()
@@ -131,12 +150,24 @@ export const Ticket = () => {
           </Link>
 
           <div className="flex items-center gap-2">
+            {!isCancelled && !isCheckedIn && attendeeEmail && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => setShowCancelModal(true)}
+                icon={XCircle}
+              >
+                Cancel
+              </Button>
+            )}
             <Button variant="secondary" size="sm" onClick={handleShare} icon={Share2}>
               Share
             </Button>
-            <Button variant="primary" size="sm" onClick={handlePrint} icon={Printer}>
-              Print
-            </Button>
+            {!isWaitlisted && !isCancelled && (
+              <Button variant="primary" size="sm" onClick={handlePrint} icon={Printer}>
+                Print
+              </Button>
+            )}
           </div>
         </div>
 
@@ -198,13 +229,33 @@ export const Ticket = () => {
             </span>
           </div>
 
-          {/* Right White QR Stub */}
+          {/* Right QR Stub (only active for confirmed / checked-in passes) */}
           <div className="md:w-64 p-6 flex flex-col items-center justify-center text-center bg-white">
-            <img
-              src={qrCodeSrc}
-              alt={`QR code for ticket ${code}`}
-              className="w-40 h-40 object-contain select-none mb-2.5"
-            />
+            {isWaitlisted ? (
+              <div className="w-40 h-40 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/70 flex flex-col items-center justify-center p-4 mb-2.5 text-amber-800">
+                <Clock3 className="w-8 h-8 mb-2 text-amber-600" />
+                <p className="text-xs font-bold leading-snug">
+                  Waitlist #{ticket.waitlistPosition || '?'}
+                </p>
+                <p className="text-[11px] text-amber-700 mt-1 leading-tight">
+                  No QR pass until confirmed
+                </p>
+              </div>
+            ) : isCancelled ? (
+              <div className="w-40 h-40 rounded-2xl border-2 border-dashed border-red-300 bg-red-50/70 flex flex-col items-center justify-center p-4 mb-2.5 text-red-700">
+                <XCircle className="w-8 h-8 mb-2 text-red-500" />
+                <p className="text-xs font-bold">Cancelled</p>
+                <p className="text-[11px] text-red-600 mt-1 leading-tight">
+                  This ticket is void
+                </p>
+              </div>
+            ) : (
+              <img
+                src={qrCodeSrc}
+                alt={`QR code for ticket ${code}`}
+                className="w-40 h-40 object-contain select-none mb-2.5"
+              />
+            )}
             <button
               type="button"
               onClick={handleCopyCode}
@@ -217,10 +268,15 @@ export const Ticket = () => {
           </div>
         </div>
 
-        {/* Status notice (only shown if waitlisted or checked in) */}
+        {/* Status notice */}
         {isWaitlisted && (
-          <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800 font-medium text-center">
-            You are currently on the waitlist. You will be notified if a slot opens up.
+          <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 font-medium text-center">
+            You are #{ticket.waitlistPosition || '?'} on the waitlist. Waitlisted registrations do not grant door entry until promoted by staff.
+          </div>
+        )}
+        {isCancelled && (
+          <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 font-medium text-center">
+            This registration has been cancelled and cannot be used for event check-in.
           </div>
         )}
         {isCheckedIn && (
@@ -229,6 +285,44 @@ export const Ticket = () => {
           </div>
         )}
       </div>
+
+      {/* Attendee Self-Cancel Confirmation Modal */}
+      <Modal
+        isOpen={showCancelModal}
+        onClose={() => setShowCancelModal(false)}
+        title="Cancel Registration"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Are you sure you want to cancel your registration for{' '}
+            <span className="font-semibold text-slate-900 dark:text-white">
+              {event?.title || 'this event'}
+            </span>
+            ?
+          </p>
+          <p className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg border border-red-200 dark:border-red-900/50">
+            Your ticket code ({code}) will be invalidated and your spot will be released.
+          </p>
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowCancelModal(false)}
+            >
+              Keep Ticket
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              isLoading={cancelMutation.isPending}
+              onClick={() => cancelMutation.mutate()}
+            >
+              Confirm Cancel
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </AttendeeLayout>
   )
 }

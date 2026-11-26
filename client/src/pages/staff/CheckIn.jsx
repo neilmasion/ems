@@ -158,6 +158,18 @@ export const CheckIn = () => {
             Status: 'Waitlisted'
           }
         })
+      } else if (resultType === 'cancelled') {
+        playSound('error')
+        setCheckInResult({
+          type: 'error',
+          title: 'Cancelled',
+          message: attendeeName,
+          subtext: 'This registration has been cancelled and cannot be checked in.',
+          details: {
+            'Ticket Code': code,
+            Status: 'Cancelled'
+          }
+        })
       } else if (resultType === 'invalid_ticket') {
         playSound('error')
         setCheckInResult({

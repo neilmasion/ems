@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../prisma.js';
 import { authenticateToken, authorizeRole } from '../middleware/auth.js';
 import { sendPromotionEmail, sendStaffInviteEmail } from '../services/emailService.js';
+import { invalidatePublicEventsCache } from './events.js';
 
 const router = Router();
 
@@ -121,6 +122,8 @@ router.get('/events', async (req, res, next) => {
       const waitlisted = event.registrations.filter((r) => r.status === 'waitlisted').length;
       const cancelled = event.registrations.filter((r) => r.status === 'cancelled').length;
       const checkedIn = event.registrations.filter((r) => r.checkedInAt !== null).length;
+      const hasStarted = new Date() >= new Date(event.startsAt);
+      const noShows = hasStarted ? Math.max(0, confirmed - checkedIn) : null;
       const { registrations, ...rest } = event;
 
       return {
@@ -131,6 +134,8 @@ router.get('/events', async (req, res, next) => {
           waitlisted,
           cancelled,
           checkedIn,
+          hasStarted,
+          noShows,
           spotsLeft: Math.max(0, event.capacity - confirmed)
         }
       };
@@ -176,6 +181,8 @@ router.post('/events', authorizeRole('organizer'), async (req, res, next) => {
         }
       }
     });
+
+    invalidatePublicEventsCache();
 
     return res.status(201).json({
       message: 'Event created successfully',
@@ -254,6 +261,8 @@ router.put('/events/:id', authorizeRole('organizer'), async (req, res, next) => 
       }
     });
 
+    invalidatePublicEventsCache();
+
     return res.json({
       message: 'Event updated successfully',
       event: updatedEvent
@@ -305,6 +314,8 @@ router.patch('/events/:id/status', authorizeRole('organizer'), async (req, res, 
         }
       }
     });
+
+    invalidatePublicEventsCache();
 
     return res.json({
       message: `Event status updated to ${newStatus}`,
@@ -426,6 +437,19 @@ router.get('/events/:id/registrations/csv', async (req, res, next) => {
       'Checked In By'
     ];
 
+    const formatManilaCsv = (dateVal) =>
+      dateVal
+        ? new Date(dateVal).toLocaleString('en-US', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true
+          })
+        : '';
+
     const rows = event.registrations.map((r) => [
       escapeCSV(r.ticketCode),
       escapeCSV(r.fullName),
@@ -433,8 +457,8 @@ router.get('/events/:id/registrations/csv', async (req, res, next) => {
       escapeCSV(r.mobile),
       escapeCSV(r.status),
       escapeCSV(r.waitlistPosition || ''),
-      escapeCSV(r.registeredAt ? r.registeredAt.toISOString() : ''),
-      escapeCSV(r.checkedInAt ? r.checkedInAt.toISOString() : ''),
+      escapeCSV(formatManilaCsv(r.registeredAt)),
+      escapeCSV(formatManilaCsv(r.checkedInAt)),
       escapeCSV(r.checkedInByUser?.name || '')
     ]);
 
@@ -493,7 +517,7 @@ router.post('/events/:id/checkin', async (req, res, next) => {
       // Check if cancelled
       if (reg.status === 'cancelled') {
         return {
-          result: 'invalid_ticket',
+          result: 'cancelled',
           color: 'red',
           message: 'Registration was cancelled',
           registration: reg
@@ -589,6 +613,7 @@ router.post('/events/:id/checkin', async (req, res, next) => {
       checked_in: 200,
       already_checked_in: 200,
       on_waitlist: 200,
+      cancelled: 200,
       invalid_ticket: 404
     };
 
@@ -659,7 +684,7 @@ router.post('/events/:id/undo-checkin', async (req, res, next) => {
 /**
  * PATCH /api/staff/registrations/:id/cancel
  * Cancels a registration. Cannot cancel if already checked in.
- * If confirmed, auto-promotes the first waitlisted person and adjusts waitlist positions.
+ * Frees one confirmed spot (spots left increases by 1) and re-indexes remaining waitlist positions.
  */
 router.patch('/registrations/:id/cancel', async (req, res, next) => {
   try {
@@ -684,10 +709,8 @@ router.patch('/registrations/:id/cancel', async (req, res, next) => {
       });
     }
 
-    let promotedRegistration = null;
-
     const result = await prisma.$transaction(async (tx) => {
-      // 1. Cancel the registration
+      // 1. Cancel the registration (frees one spot without auto-promoting)
       const cancelled = await tx.registration.update({
         where: { id: registrationId },
         data: {
@@ -712,64 +735,17 @@ router.patch('/registrations/:id/cancel', async (req, res, next) => {
         }
       });
 
-      // 2. If cancelled attendee was confirmed, promote first waitlisted attendee
-      if (registration.status === 'confirmed') {
-        const nextInLine = await tx.registration.findFirst({
-          where: {
-            eventId: registration.eventId,
-            status: 'waitlisted'
-          },
-          orderBy: [
-            { waitlistPosition: 'asc' },
-            { registeredAt: 'asc' }
-          ]
-        });
-
-        if (nextInLine) {
-          promotedRegistration = await tx.registration.update({
-            where: { id: nextInLine.id },
-            data: {
-              status: 'confirmed',
-              waitlistPosition: null
-            }
-          });
-
-          await tx.auditLog.create({
-            data: {
-              staffUserId: req.user.id,
-              action: 'promote',
-              targetId: nextInLine.id,
-              details: {
-                reason: 'auto_promotion_on_cancellation',
-                replacedRegistrationId: registrationId,
-                ticketCode: nextInLine.ticketCode
-              }
-            }
-          });
-        }
-      }
-
-      // 3. Re-index remaining waitlisted attendees
+      // 2. Re-index remaining waitlisted attendees
       await reindexWaitlist(tx, registration.eventId);
 
-      return { cancelled, promotedRegistration };
+      return { cancelled };
     });
 
-    // Send promotion email outside the transaction asynchronously
-    if (result.promotedRegistration) {
-      sendPromotionEmail(
-        result.promotedRegistration,
-        registration.event,
-        result.promotedRegistration.ticketCode
-      ).catch((err) => {
-        console.error('[Promotion Email Error]', err.message);
-      });
-    }
+    invalidatePublicEventsCache();
 
     return res.json({
       message: 'Registration cancelled successfully',
-      cancelledRegistration: result.cancelled,
-      autoPromotedRegistration: result.promotedRegistration
+      cancelledRegistration: result.cancelled
     });
   } catch (error) {
     next(error);
@@ -778,8 +754,8 @@ router.patch('/registrations/:id/cancel', async (req, res, next) => {
 
 /**
  * POST /api/staff/registrations/:id/promote
- * Promotes a waitlisted attendee to confirmed, adjusts remaining waitlist positions,
- * sends promotion email, and logs audit.
+ * Promotes a waitlisted attendee to confirmed when a spot is open,
+ * adjusts remaining waitlist positions, sends promotion email, and logs audit.
  */
 router.post('/registrations/:id/promote', async (req, res, next) => {
   try {
@@ -801,6 +777,18 @@ router.post('/registrations/:id/promote', async (req, res, next) => {
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT id FROM events WHERE id = ${registration.eventId} FOR UPDATE`;
+
+      const confirmedCount = await tx.registration.count({
+        where: { eventId: registration.eventId, status: 'confirmed' }
+      });
+
+      if (confirmedCount >= registration.event.capacity) {
+        const err = new Error('Event is at full capacity. Cancel a registration or increase capacity before promoting.');
+        err.status = 400;
+        throw err;
+      }
+
       const promoted = await tx.registration.update({
         where: { id: registrationId },
         data: {
@@ -834,6 +822,8 @@ router.post('/registrations/:id/promote', async (req, res, next) => {
       console.error('[Manual Promotion Email Error]', err.message);
     });
 
+    invalidatePublicEventsCache();
+
     return res.json({
       message: 'Attendee successfully promoted to confirmed status',
       registration: updated
@@ -865,19 +855,27 @@ router.get('/dashboard', async (req, res, next) => {
     let overallTotal = 0;
     let overallConfirmed = 0;
     let overallWaitlisted = 0;
+    let overallCancelled = 0;
     let overallCheckedIn = 0;
+    let overallNoShows = 0;
+    const now = new Date();
 
     const eventStats = events.map((event) => {
       const total = event.registrations.length;
       const confirmed = event.registrations.filter((r) => r.status === 'confirmed').length;
       const waitlisted = event.registrations.filter((r) => r.status === 'waitlisted').length;
+      const cancelled = event.registrations.filter((r) => r.status === 'cancelled').length;
       const checkedIn = event.registrations.filter((r) => r.checkedInAt !== null).length;
+      const hasStarted = now >= new Date(event.startsAt);
+      const noShows = hasStarted ? Math.max(0, confirmed - checkedIn) : null;
       const spotsLeft = Math.max(0, event.capacity - confirmed);
 
       overallTotal += total;
       overallConfirmed += confirmed;
       overallWaitlisted += waitlisted;
+      overallCancelled += cancelled;
       overallCheckedIn += checkedIn;
+      if (noShows !== null) overallNoShows += noShows;
 
       return {
         id: event.id,
@@ -890,7 +888,10 @@ router.get('/dashboard', async (req, res, next) => {
         totalRegistered: total,
         confirmed,
         waitlisted,
+        cancelled,
         checkedIn,
+        hasStarted,
+        noShows,
         spotsLeft
       };
     });
@@ -901,7 +902,9 @@ router.get('/dashboard', async (req, res, next) => {
         totalRegistered: overallTotal,
         totalConfirmed: overallConfirmed,
         totalWaitlisted: overallWaitlisted,
-        totalCheckedIn: overallCheckedIn
+        totalCancelled: overallCancelled,
+        totalCheckedIn: overallCheckedIn,
+        totalNoShows: overallNoShows
       },
       events: eventStats
     });
