@@ -44,11 +44,15 @@ export const CheckIn = () => {
     ? eventsData
     : eventsData?.events || eventsData?.data || []
 
-  // Default to first event if none specified
+  // Default to soonest upcoming published event if none specified
   useEffect(() => {
     if (!selectedEventId && events.length > 0) {
-      const activeEvent =
-        events.find((e) => (e.status || '').toUpperCase() === 'PUBLISHED') || events[0]
+      const now = Date.now()
+      const published = events.filter((e) => (e.status || '').toUpperCase() === 'PUBLISHED')
+      const upcoming = published
+        .filter((e) => new Date(e.startsAt || e.startDate).getTime() >= now)
+        .sort((a, b) => new Date(a.startsAt || a.startDate) - new Date(b.startsAt || b.startDate))
+      const activeEvent = upcoming[0] || published[0] || events[0]
       setSelectedEventId(activeEvent.id)
     }
   }, [events, selectedEventId])
@@ -242,6 +246,14 @@ export const CheckIn = () => {
           }
         })
       } else if (data?.result === 'wrong_event' && data?.ticketEventTitle) {
+        if (isCameraScan) {
+          scheduleAutoClear(false)
+          if (autoClearTimerRef.current) clearTimeout(autoClearTimerRef.current)
+          autoClearTimerRef.current = setTimeout(() => {
+            setCheckInResult(null)
+            scanLockRef.current = false
+          }, 8000)
+        }
         setCheckInResult({
           type: 'warning',
           title: 'Wrong Event Selected',
