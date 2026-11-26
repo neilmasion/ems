@@ -102,9 +102,11 @@ export const Ticket = () => {
   const isCheckedIn = Boolean(ticket.checkedIn || ticket.checkedInAt)
 
   // QR Code representation
-  // Often backend provides qrCode data URL: data:image/png;base64,...
-  // If not, we can generate a high quality QR image via standard fallback or SVG
+  // Backend provides qrDataURL at top-level (or nested on ticket)
   const qrCodeSrc =
+    data?.qrDataURL ||
+    data?.qrCode ||
+    ticket.qrDataURL ||
     ticket.qrCode ||
     ticket.qrCodeUrl ||
     ticket.qr ||
@@ -164,6 +166,7 @@ export const Ticket = () => {
               <div className="font-mono text-xs sm:text-sm text-slate-700 uppercase tracking-wide space-y-0.5 mt-3 tabular-nums">
                 <p>
                   {formatManila(event?.startsAt || event?.startDate || ticket.eventDate, 'MMM d, yyyy · h:mm a')}
+                  {(event?.endsAt || event?.endDate) && ` – ${formatManila(event.endsAt || event.endDate, 'h:mm a')}`}
                 </p>
                 <p className="text-slate-600">
                   {event?.venue || ticket.eventVenue || 'Venue Announced Soon'}

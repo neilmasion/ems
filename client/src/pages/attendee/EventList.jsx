@@ -91,10 +91,10 @@ export const EventList = () => {
   const getCapacityInfo = (event) => {
     const capacity = Number(event.capacity) || 0
     const count =
+      event.confirmedCount ??
       event._count?.registrations ??
       event.registeredCount ??
       event.attendeesCount ??
-      event.confirmedCount ??
       (Array.isArray(event.registrations) ? event.registrations.length : 0)
     const spotsLeft = Math.max(0, capacity - count)
     const isFull = capacity > 0 && spotsLeft === 0
@@ -298,6 +298,7 @@ export const EventList = () => {
                     <span className="inline-flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 shrink-0" />
                       {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy · h:mm a')}
+                      {(event.endsAt || event.endDate) && ` – ${formatManila(event.endsAt || event.endDate, 'h:mm a')}`}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
@@ -406,6 +407,7 @@ export const EventList = () => {
                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">
                           {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy · h:mm a')}
+                          {(event.endsAt || event.endDate) && ` – ${formatManila(event.endsAt || event.endDate, 'h:mm a')}`}
                         </span>
                       </div>
 

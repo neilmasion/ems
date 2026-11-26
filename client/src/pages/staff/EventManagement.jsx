@@ -299,7 +299,7 @@ export const EventManagement = () => {
             />
           </div>
 
-          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-x-auto max-w-full">
+          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-x-auto max-w-full [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {[
               { key: 'ALL', label: 'All' },
               { key: 'PUBLISHED', label: 'Published' },
@@ -357,7 +357,119 @@ export const EventManagement = () => {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Card List */}
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredEvents.map((event) => {
+                  const capacity = Number(event.capacity) || 0
+                  const regCount =
+                    event.counts?.confirmed ??
+                    event._count?.registrations ??
+                    event.registeredCount ??
+                    event.attendeesCount ??
+                    (Array.isArray(event.registrations)
+                      ? event.registrations.length
+                      : 0)
+                  const isDraft = event.status?.toUpperCase() === 'DRAFT'
+                  const past = isPastEvent(event)
+
+                  return (
+                    <div key={event.id} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 dark:text-white leading-snug">
+                            {event.title}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-1">
+                            <MapPin className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{event.venue || 'TBA'}</span>
+                          </div>
+                        </div>
+                        <div className="shrink-0">
+                          {past ? <Badge variant="gray">Past</Badge> : getStatusBadge(event.status)}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 text-xs pt-0.5">
+                        <div>
+                          <span className="font-medium text-slate-900 dark:text-white">
+                            {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy')}
+                          </span>
+                          <span className="text-slate-400 dark:text-slate-500 mx-1.5">·</span>
+                          <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                            {formatManila(event.startsAt || event.startDate, 'h:mm a')} –{' '}
+                            {formatManila(event.endsAt || event.endDate, 'h:mm a')}
+                          </span>
+                        </div>
+                        <div className="shrink-0 tabular-nums">
+                          <span className="font-semibold text-slate-900 dark:text-white">
+                            {regCount}
+                          </span>
+                          <span className="text-slate-400 dark:text-slate-500">
+                            {' '}/ {capacity || '∞'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        {isDraft ? (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            isLoading={publishingId === event.id}
+                            onClick={() =>
+                              statusMutation.mutate({
+                                id: event.id,
+                                status: 'published'
+                              })
+                            }
+                            className="flex-1 justify-center"
+                          >
+                            Publish
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            icon={QrCode}
+                            onClick={() =>
+                              navigate(`/staff/events/${event.id}/checkin`)
+                            }
+                            className="flex-1 justify-center"
+                          >
+                            Check in
+                          </Button>
+                        )}
+
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={Users}
+                          onClick={() =>
+                            navigate(`/staff/events/${event.id}/attendees`)
+                          }
+                          className="flex-1 justify-center"
+                        >
+                          Attendees
+                        </Button>
+
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(event)}
+                          title="Edit event"
+                          aria-label={`Edit ${event.title}`}
+                          className="w-9 h-9 shrink-0 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
                 <thead className="bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
                   <tr>
@@ -479,6 +591,7 @@ export const EventManagement = () => {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       </div>

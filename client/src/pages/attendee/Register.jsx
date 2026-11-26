@@ -202,6 +202,7 @@ export const Register = () => {
           {/* Right Column: Registration Form */}
           <form
             onSubmit={handleSubmit}
+            noValidate
             className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4"
           >
             {serverError && (

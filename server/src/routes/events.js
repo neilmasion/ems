@@ -147,7 +147,7 @@ router.get('/', async (req, res, next) => {
           _count: {
             select: {
               registrations: {
-                where: { status: { not: 'cancelled' } }
+                where: { status: 'confirmed' }
               }
             }
           }
@@ -194,7 +194,7 @@ router.get('/:id', async (req, res, next) => {
         _count: {
           select: {
             registrations: {
-              where: { status: { not: 'cancelled' } }
+              where: { status: 'confirmed' }
             }
           }
         },

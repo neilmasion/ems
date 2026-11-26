@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { generateTicketCode } from '../src/utils/ticketCode.js';
 
 const prisma = new PrismaClient();
 
@@ -108,6 +109,47 @@ async function main() {
         data: eventData
       });
       console.log(`Created event: "${eventData.title}" (${eventData.status})`);
+    }
+  }
+
+  // 3. Seed registrations for React Workshop so testers have a seeded Full event
+  const reactWorkshop = await prisma.event.findFirst({
+    where: { title: 'React Workshop: Building Modern UIs' }
+  });
+
+  if (reactWorkshop) {
+    const existingConfirmed = await prisma.registration.count({
+      where: { eventId: reactWorkshop.id, status: 'confirmed' }
+    });
+
+    if (existingConfirmed < reactWorkshop.capacity) {
+      const sampleAttendees = [
+        { fullName: 'Maria Santos', email: 'maria.santos@example.com', mobile: '09171234567' },
+        { fullName: 'Juan Dela Cruz', email: 'juan.delacruz@example.com', mobile: '09182345678' },
+        { fullName: 'Ana Reyes', email: 'ana.reyes@example.com', mobile: '09193456789' }
+      ];
+
+      let filled = existingConfirmed;
+      for (const attendee of sampleAttendees) {
+        if (filled >= reactWorkshop.capacity) break;
+        const alreadyExists = await prisma.registration.findUnique({
+          where: { eventId_email: { eventId: reactWorkshop.id, email: attendee.email } }
+        });
+        if (!alreadyExists) {
+          await prisma.registration.create({
+            data: {
+              eventId: reactWorkshop.id,
+              fullName: attendee.fullName,
+              email: attendee.email,
+              mobile: attendee.mobile,
+              ticketCode: generateTicketCode('RCT'),
+              status: 'confirmed'
+            }
+          });
+          filled++;
+        }
+      }
+      console.log(`Seeded React Workshop registrations (${filled}/${reactWorkshop.capacity} confirmed)`);
     }
   }
 

@@ -238,7 +238,7 @@ export const Dashboard = () => {
         ) : null}
 
         {/* 4 Summary Stat Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[
             {
               label: 'Events',
@@ -353,7 +353,103 @@ export const Dashboard = () => {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Card List */}
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredEvents.map((event) => {
+                  const fillRate =
+                    event.capacity > 0
+                      ? Math.round((event.confirmed / event.capacity) * 100)
+                      : 0
+                  const isFull = event.capacity > 0 && event.confirmed >= event.capacity
+                  const isDraft = (event.status || '').toLowerCase() === 'draft'
+
+                  return (
+                    <div key={event.id} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900 dark:text-white leading-snug">
+                            {event.title}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy, h:mm a')}
+                          </div>
+                        </div>
+                        <div className="shrink-0">
+                          {getStatusBadge(event.status)}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs tabular-nums">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-slate-500 dark:text-slate-400">Registered:</span>
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {event.confirmed}
+                            </span>
+                            <span className="text-slate-400 dark:text-slate-500">
+                              / {event.capacity || '∞'}
+                            </span>
+                            {isFull && (
+                              <span className="font-semibold text-primary-600 dark:text-primary-400">
+                                Full
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400">Checked in: </span>
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {event.checkedIn}
+                            </span>
+                          </div>
+                        </div>
+                        {event.capacity > 0 && (
+                          <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-primary-600 rounded-full transition-all duration-300"
+                              style={{ width: `${Math.min(100, fillRate)}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => navigate(`/staff/events/${event.id}/attendees`)}
+                          className="flex-1 justify-center"
+                        >
+                          Attendees
+                        </Button>
+                        {isDraft ? (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            isLoading={publishingId === event.id}
+                            onClick={() => publishMutation.mutate(event.id)}
+                            className="flex-1 justify-center"
+                          >
+                            Publish
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => navigate(`/staff/events/${event.id}/checkin`)}
+                            className="flex-1 justify-center"
+                          >
+                            Check in
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
                 <thead className="bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
                   <tr>
@@ -458,6 +554,7 @@ export const Dashboard = () => {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       </div>

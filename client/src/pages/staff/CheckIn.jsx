@@ -117,24 +117,57 @@ export const CheckIn = () => {
     try {
       const response = await checkIn(selectedEventId, code)
       const attendeeName =
+        response.registration?.fullName ||
         response.attendee?.name ||
         response.registration?.name ||
         response.attendeeName ||
         response.name ||
         'Attendee'
 
+      const resultType = (response.result || '').toLowerCase()
       const status = (response.status || response.registration?.status || '').toUpperCase()
 
-      if (status === 'WAITLISTED') {
+      if (resultType === 'already_checked_in') {
+        playSound('warning')
+        const firstTime =
+          response.checkedInAt ||
+          response.registration?.checkedInAt ||
+          response.firstCheckIn ||
+          ''
+        setCheckInResult({
+          type: 'warning',
+          title: 'Already Checked In',
+          message: attendeeName,
+          subtext: firstTime
+            ? `First checked in at ${formatManila(firstTime, 'h:mm:ss a')}`
+            : 'Duplicate scan prevented.',
+          details: {
+            'Ticket Code': code,
+            Notice: 'Duplicate check-in attempt'
+          }
+        })
+      } else if (resultType === 'on_waitlist' || status === 'WAITLISTED') {
         playSound('warning')
         setCheckInResult({
-          type: 'info',
-          title: 'Waitlisted Attendee',
-          message: `${attendeeName} is currently on the waitlist.`,
+          type: 'error',
+          title: 'On Waitlist — Not Confirmed',
+          message: attendeeName,
           subtext: 'This ticket has not been confirmed for admission.',
           details: {
             'Ticket Code': code,
             Status: 'Waitlisted'
+          }
+        })
+      } else if (resultType === 'invalid_ticket') {
+        playSound('error')
+        setCheckInResult({
+          type: 'error',
+          title: 'Invalid Ticket',
+          message: response.message || `Ticket code "${code}" is invalid or does not belong to this event.`,
+          subtext: 'Please check code spelling or verify event registration.',
+          details: {
+            'Ticket Code': code,
+            Result: 'Invalid'
           }
         })
       } else {
@@ -145,7 +178,7 @@ export const CheckIn = () => {
           message: attendeeName,
           subtext: `Ticket: ${code}`,
           details: {
-            Time: formatManila(new Date(), 'h:mm:ss a'),
+            Time: formatManila(response.checkedInAt || new Date(), 'h:mm:ss a'),
             Status: 'Confirmed Admission'
           }
         })
@@ -168,6 +201,11 @@ export const CheckIn = () => {
       const status = err.response?.status
       const data = err.response?.data
       const errorMsg = data?.message || data?.error || ''
+      const attendeeName =
+        data?.registration?.fullName ||
+        data?.attendeeName ||
+        data?.name ||
+        ''
 
       if (
         status === 409 ||
@@ -177,7 +215,7 @@ export const CheckIn = () => {
         setCheckInResult({
           type: 'warning',
           title: 'Already Checked In',
-          message: data?.attendeeName || data?.name || 'Attendee has already been scanned',
+          message: attendeeName || 'Attendee has already been scanned',
           subtext: firstTime
             ? `First checked in at ${formatManila(firstTime, 'h:mm:ss a')}`
             : 'Duplicate scan prevented.',
@@ -206,9 +244,9 @@ export const CheckIn = () => {
         errorMsg.toLowerCase().includes('waitlist')
       ) {
         setCheckInResult({
-          type: 'info',
+          type: 'error',
           title: 'On Waitlist — Not Confirmed',
-          message: data?.attendeeName || 'Waitlisted Attendee',
+          message: attendeeName || 'Waitlisted Attendee',
           subtext: 'This registration is pending seat availability.',
           details: {
             'Ticket Code': code,

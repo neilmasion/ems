@@ -82,20 +82,24 @@ export const AttendeeList = () => {
     return []
   }, [regData])
 
-  // Count summaries
+  // Count summaries (prefer server summary so search filters don't skew totals)
+  const summary = regData?.summary
   const totalCount =
+    summary?.total ??
     regData?.total ??
     regData?.count ??
     registrations.length
 
   const capacity = Number(event?.capacity) || 0
   const registeredCount =
+    summary?.confirmed ??
+    event?.confirmedCount ??
     event?._count?.registrations ??
     event?.registeredCount ??
-    registrations.length
-  const checkedInCount = registrations.filter(
-    (r) => r.checkedIn || r.checkedInAt
-  ).length
+    registrations.filter((r) => (r.status || '').toUpperCase() === 'CONFIRMED').length
+  const checkedInCount =
+    summary?.checkedIn ??
+    registrations.filter((r) => r.checkedIn || r.checkedInAt).length
 
   // Mutations
   const cancelMutation = useMutation({

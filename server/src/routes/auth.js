@@ -315,6 +315,11 @@ router.post('/reset-password', async (req, res, next) => {
       return res.status(400).json({ error: 'This reset link is invalid or has expired.' });
     }
 
+    const isSamePassword = await bcrypt.compare(password, user.passwordHash);
+    if (isSamePassword) {
+      return res.status(400).json({ error: 'New password must be different from your current password.' });
+    }
+
     const passwordHash = await bcrypt.hash(password, 12);
 
     await prisma.staffUser.update({

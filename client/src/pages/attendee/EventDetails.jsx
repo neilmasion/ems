@@ -74,10 +74,10 @@ export const EventDetails = () => {
   // Calculate capacity & spots
   const capacity = Number(event.capacity) || 0
   const registeredCount =
+    event.confirmedCount ??
     event._count?.registrations ??
     event.registeredCount ??
     event.attendeesCount ??
-    event.confirmedCount ??
     (Array.isArray(event.registrations) ? event.registrations.length : 0)
   const spotsLeft = Math.max(0, capacity - registeredCount)
   const isFull = capacity > 0 && spotsLeft <= 0

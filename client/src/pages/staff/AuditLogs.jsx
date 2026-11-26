@@ -219,7 +219,7 @@ export const AuditLogs = () => {
             />
           </div>
 
-          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-x-auto max-w-full">
+          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-x-auto max-w-full [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {[
               { key: 'ALL', label: 'All' },
               { key: 'EVENT', label: 'Event' },
@@ -279,7 +279,99 @@ export const AuditLogs = () => {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              {/* Mobile Card List */}
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {groupedLogs.map((group, groupIdx) => (
+                  <div key={group.date}>
+                    <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white text-xs">
+                        {group.date}
+                      </span>
+                      {groupIdx === 0 && (
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {visibleLogs.length} of {filteredLogs.length} entries
+                        </span>
+                      )}
+                    </div>
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {group.items.map((log, idx) => {
+                        const rowId = log.id || `${group.date}-${idx}`
+                        const time = log.createdAt || log.timestamp
+                        const staffName =
+                          log.staffUser?.username ||
+                          log.user?.username ||
+                          log.user?.email ||
+                          log.staffName ||
+                          log.username ||
+                          'System / Staff'
+                        const { label, dot } = getActionDisplay(log.action)
+                        const isExpanded = Boolean(expandedRows[rowId])
+
+                        return (
+                          <div key={rowId} className="p-4 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className={clsx('w-2 h-2 rounded-full shrink-0', dot)} />
+                                <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                                  {label}
+                                </span>
+                              </div>
+                              <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                                {formatManila(time, 'h:mm a')}
+                              </span>
+                            </div>
+
+                            <div className="text-xs text-slate-600 dark:text-slate-300 break-words">
+                              {renderDetails(log)}
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 pt-0.5">
+                              <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                {staffName}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => toggleRaw(rowId)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer shrink-0"
+                              >
+                                <span>Raw</span>
+                                <ChevronDown
+                                  className={clsx(
+                                    'w-3.5 h-3.5 transition-transform duration-150',
+                                    isExpanded && 'rotate-180'
+                                  )}
+                                />
+                              </button>
+                            </div>
+
+                            {isExpanded && (
+                              <pre className="text-xs font-mono text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700 overflow-x-auto">
+                                {JSON.stringify(
+                                  {
+                                    id: log.id,
+                                    action: log.action,
+                                    targetId: log.targetId,
+                                    staff: staffName,
+                                    staffEmail: log.staffUser?.email || log.user?.email || null,
+                                    staffId: log.staffUser?.id || log.staffUserId || null,
+                                    createdAt: time,
+                                    details: log.details || log.metadata || null
+                                  },
+                                  null,
+                                  2
+                                )}
+                              </pre>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
                   <thead className="text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
                     <tr>
