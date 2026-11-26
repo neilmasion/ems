@@ -506,11 +506,11 @@ export async function sendStaffInviteEmail({ email, role, inviterName, inviteUrl
           <div style="padding: 28px 24px;">
             <p style="margin-top: 0; font-size: 15px;">Hello,</p>
             <p style="font-size: 15px; line-height: 1.6;">
-              <strong>${safeInviter}</strong> has invited you to join the <strong>convene</strong> Staff Portal with the role of <strong>${safeRole}</strong>.
+              <strong>${safeInviter}</strong> has invited you to join the <strong>convene</strong> Staff Portal as <strong>${safeRole}</strong>. Verify your account and set your password below to be added automatically.
             </p>
             <div style="text-align: center; margin: 28px 0;">
               <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 28px; border-radius: 9999px;">
-                Accept Invite &amp; Create Account
+                Verify &amp; Set Password
               </a>
             </div>
             <p style="font-size: 13px; color: #6b7280; word-break: break-all;">

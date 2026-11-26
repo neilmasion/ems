@@ -250,12 +250,12 @@ export const EventManagement = () => {
   }
 
   const filterCounts = {
-    ALL: events.length,
+    ALL: events.filter((e) => !isPastEvent(e)).length,
     PUBLISHED: events.filter((e) => e.status?.toUpperCase() === 'PUBLISHED' && !isPastEvent(e)).length,
-    DRAFT: events.filter((e) => e.status?.toUpperCase() === 'DRAFT').length,
+    DRAFT: events.filter((e) => e.status?.toUpperCase() === 'DRAFT' && !isPastEvent(e)).length,
     PAST: events.filter((e) => isPastEvent(e)).length,
-    CLOSED: events.filter((e) => e.status?.toUpperCase() === 'CLOSED').length,
-    CANCELLED: events.filter((e) => e.status?.toUpperCase() === 'CANCELLED').length
+    CLOSED: events.filter((e) => e.status?.toUpperCase() === 'CLOSED' && !isPastEvent(e)).length,
+    CANCELLED: events.filter((e) => e.status?.toUpperCase() === 'CANCELLED' && !isPastEvent(e)).length
   }
 
   // Filter events
@@ -267,13 +267,11 @@ export const EventManagement = () => {
 
     const past = isPastEvent(ev)
     const matchesStatus =
-      filterStatus === 'ALL'
-        ? true
-        : filterStatus === 'PAST'
+      filterStatus === 'PAST'
         ? past
-        : filterStatus === 'PUBLISHED'
-        ? ev.status?.toUpperCase() === 'PUBLISHED' && !past
-        : ev.status?.toUpperCase() === filterStatus.toUpperCase()
+        : filterStatus === 'ALL'
+        ? !past
+        : !past && ev.status?.toUpperCase() === filterStatus.toUpperCase()
 
     return matchesSearch && matchesStatus
   })
@@ -419,12 +417,7 @@ export const EventManagement = () => {
                         </td>
 
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            {getStatusBadge(event.status)}
-                            {past && (
-                              <Badge variant="gray">Past</Badge>
-                            )}
-                          </div>
+                          {past ? <Badge variant="gray">Past</Badge> : getStatusBadge(event.status)}
                         </td>
 
                         <td className="px-6 py-4 whitespace-nowrap text-right">

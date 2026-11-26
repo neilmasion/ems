@@ -502,18 +502,18 @@ export const AttendeeList = () => {
         size="sm"
       >
         <div className="space-y-4">
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             Are you sure you want to cancel the registration for{' '}
-            <span className="font-semibold text-gray-900">
+            <span className="font-semibold text-slate-900 dark:text-white">
               {cancelModal.registration?.name ||
                 cancelModal.registration?.fullName}
             </span>{' '}
             ({cancelModal.registration?.email})?
           </p>
-          <p className="text-xs text-red-600 bg-red-50 p-3 rounded-lg border border-red-200">
+          <p className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg border border-red-200 dark:border-red-900/50">
             This will invalidate their ticket pass and release their spot.
           </p>
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <Button
               variant="secondary"
               size="sm"
@@ -545,14 +545,14 @@ export const AttendeeList = () => {
         size="sm"
       >
         <div className="space-y-4">
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             Reset check-in status for{' '}
-            <span className="font-semibold text-gray-900">
+            <span className="font-semibold text-slate-900 dark:text-white">
               {undoModal.registration?.name || undoModal.registration?.fullName}
             </span>
             ? They will need to be scanned again at the gate.
           </p>
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <Button
               variant="secondary"
               size="sm"
