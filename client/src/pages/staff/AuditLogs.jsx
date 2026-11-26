@@ -3,32 +3,69 @@ import { useQuery } from '@tanstack/react-query'
 import {
   ClipboardList,
   Search,
-  Filter,
-  User,
-  Clock,
-  FileText,
-  ShieldCheck,
-  RefreshCw
+  RefreshCw,
+  ChevronDown
 } from 'lucide-react'
 import { getAuditLogs } from '../../lib/api'
 import { formatManila } from '../../lib/date'
 import PageShell from '../../components/layout/PageShell'
-import Badge from '../../components/ui/Badge'
-import Input from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
 import clsx from 'clsx'
+
+const ACTION_META = {
+  promote: { label: 'Attendee promoted', dot: 'bg-primary-600' },
+  auto_promote: { label: 'Attendee promoted', dot: 'bg-primary-600' },
+  cancel: { label: 'Registration cancelled', dot: 'bg-red-600' },
+  cancel_registration: { label: 'Registration cancelled', dot: 'bg-red-600' },
+  undo_checkin: { label: 'Check-in undone', dot: 'bg-amber-600' },
+  undo_check_in: { label: 'Check-in undone', dot: 'bg-amber-600' },
+  checkin: { label: 'Attendee checked in', dot: 'bg-green-600' },
+  check_in: { label: 'Attendee checked in', dot: 'bg-green-600' },
+  create_event: { label: 'Event created', dot: 'bg-green-600' },
+  update_event: { label: 'Event updated', dot: 'bg-primary-600' },
+  update_event_status: { label: 'Event status updated', dot: 'bg-primary-600' },
+  invite_staff: { label: 'Staff invited', dot: 'bg-primary-600' },
+  revoke_invite: { label: 'Invite revoked', dot: 'bg-amber-600' },
+  delete_staff: { label: 'Staff removed', dot: 'bg-red-600' },
+  login: { label: 'Staff signed in', dot: 'bg-slate-500' }
+}
+
+const getActionDisplay = (action = '') => {
+  const key = action.toLowerCase().trim()
+  if (ACTION_META[key]) return ACTION_META[key]
+
+  const upper = action.toUpperCase()
+  let dot = 'bg-slate-400'
+  if (upper.includes('CANCEL') || upper.includes('DELETE') || upper.includes('REMOVE')) {
+    dot = 'bg-red-600'
+  } else if (upper.includes('UNDO')) {
+    dot = 'bg-amber-600'
+  } else if (upper.includes('CHECK_IN') || upper.includes('CHECKIN') || upper.includes('CREATE')) {
+    dot = 'bg-green-600'
+  } else if (upper.includes('PROMOTE') || upper.includes('UPDATE') || upper.includes('INVITE')) {
+    dot = 'bg-primary-600'
+  }
+
+  const formatted = action
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/^\w/, (c) => c.toUpperCase())
+
+  return { label: formatted || 'Action', dot }
+}
 
 export const AuditLogs = () => {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedAction, setSelectedAction] = useState('ALL')
+  const [visibleCount, setVisibleCount] = useState(6)
+  const [expandedRows, setExpandedRows] = useState({})
 
   const { data, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['staff', 'auditLogs'],
     queryFn: () => getAuditLogs(),
-    refetchInterval: 30000 // auto-refresh every 30s
+    refetchInterval: 30000
   })
 
-  // Normalize logs list (ensure most recent first)
   const logs = useMemo(() => {
     if (!data) return []
     let list = []
@@ -44,33 +81,12 @@ export const AuditLogs = () => {
     )
   }, [data])
 
-  // Get color-coded badge for different audit actions
-  const getActionBadge = (action = '') => {
-    const act = action.toUpperCase()
-
-    if (act.includes('CREATE') || act.includes('ADD')) {
-      return <Badge variant="success">{action}</Badge>
-    }
-    if (act.includes('CHECK_IN') || act.includes('CHECKIN')) {
-      return <Badge variant="purple">{action}</Badge>
-    }
-    if (act.includes('UPDATE') || act.includes('EDIT') || act.includes('PROMOTE')) {
-      return <Badge variant="info">{action}</Badge>
-    }
-    if (act.includes('CANCEL') || act.includes('DELETE') || act.includes('UNDO')) {
-      return <Badge variant="danger">{action}</Badge>
-    }
-    if (act.includes('LOGIN') || act.includes('AUTH')) {
-      return <Badge variant="warning">{action}</Badge>
-    }
-
-    return <Badge variant="gray">{action}</Badge>
-  }
-
-  // Filter logs by search keyword and action
   const filteredLogs = useMemo(() => {
     return logs.filter((log) => {
       const userStr =
+        log.staffUser?.username ||
+        log.staffUser?.email ||
+        log.staffUser?.name ||
         log.user?.username ||
         log.user?.email ||
         log.staffName ||
@@ -78,7 +94,7 @@ export const AuditLogs = () => {
         log.userId ||
         ''
       const actionStr = log.action || ''
-      const targetStr = log.target || log.targetType || log.entity || ''
+      const targetStr = log.target || log.targetType || log.entity || log.targetId || ''
       const detailsStr =
         typeof log.details === 'string'
           ? log.details
@@ -99,20 +115,81 @@ export const AuditLogs = () => {
     })
   }, [logs, searchTerm, selectedAction])
 
-  const renderDetails = (details) => {
-    if (!details) return <span className="text-gray-300">—</span>
-    if (typeof details === 'string') return details
-    try {
-      return JSON.stringify(details)
-    } catch {
-      return String(details)
-    }
+  const visibleLogs = useMemo(
+    () => filteredLogs.slice(0, visibleCount),
+    [filteredLogs, visibleCount]
+  )
+
+  const groupedLogs = useMemo(() => {
+    const groups = []
+    visibleLogs.forEach((log) => {
+      const dateLabel = formatManila(log.createdAt || log.timestamp, 'MMM d, yyyy') || 'Unknown date'
+      const last = groups[groups.length - 1]
+      if (last && last.date === dateLabel) {
+        last.items.push(log)
+      } else {
+        groups.push({ date: dateLabel, items: [log] })
+      }
+    })
+    return groups
+  }, [visibleLogs])
+
+  const toggleRaw = (id) => {
+    setExpandedRows((prev) => ({ ...prev, [id]: !prev[id] }))
   }
+
+  const renderDetails = (log) => {
+    const details = log.details || log.metadata
+    if (details && typeof details === 'object') {
+      if (details.reason) {
+        return <span>Reason: {details.reason}</span>
+      }
+      if (details.email) {
+        return (
+          <span>
+            {details.email}
+            {details.role ? ` (${details.role})` : ''}
+          </span>
+        )
+      }
+      if (details.title) {
+        return <span>{details.title}</span>
+      }
+      if (details.eventId) {
+        return (
+          <span className="inline-flex items-center gap-1.5">
+            <span>Event</span>
+            <code className="font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md">
+              {String(details.eventId).slice(0, 8)}...
+            </code>
+          </span>
+        )
+      }
+    }
+
+    if (log.targetId) {
+      return (
+        <span className="inline-flex items-center gap-1.5">
+          <span>Event</span>
+          <code className="font-mono text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md">
+            {String(log.targetId).slice(0, 8)}...
+          </code>
+        </span>
+      )
+    }
+
+    if (typeof details === 'string' && details.trim()) {
+      return <span>{details}</span>
+    }
+
+    return <span className="text-slate-400">—</span>
+  }
+
+  const remainingCount = Math.max(0, filteredLogs.length - visibleLogs.length)
 
   return (
     <PageShell
       title="Audit Logs"
-      subtitle="Immutable trail of all staff activities, check-ins, and event alterations"
       action={
         <Button
           variant="secondary"
@@ -125,120 +202,209 @@ export const AuditLogs = () => {
         </Button>
       }
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* Search & Action Filters */}
-        <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="w-full sm:w-80">
-            <Input
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="relative w-full lg:w-80">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
               type="text"
-              placeholder="Search user, action, target, details..."
+              placeholder="Search user, action, target, details"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              icon={Search}
+              onChange={(e) => {
+                setSearchTerm(e.target.value)
+                setVisibleCount(6)
+              }}
+              className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 shadow-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-colors"
             />
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
-            {['ALL', 'EVENT', 'CHECK_IN', 'REGISTRATION', 'AUTH'].map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedAction(cat)}
-                className={clsx(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-colors',
-                  selectedAction === cat
-                    ? 'bg-primary-600 text-white'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                )}
-              >
-                {cat}
-              </button>
-            ))}
+          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-x-auto max-w-full">
+            {[
+              { key: 'ALL', label: 'All' },
+              { key: 'EVENT', label: 'Event' },
+              { key: 'CHECK_IN', label: 'Check-in' },
+              { key: 'REGISTRATION', label: 'Registration' },
+              { key: 'AUTH', label: 'Auth' }
+            ].map(({ key, label }) => {
+              const active = selectedAction === key
+              const count =
+                key === 'ALL'
+                  ? logs.length
+                  : logs.filter((l) => (l.action || '').toUpperCase().includes(key)).length
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setSelectedAction(key)
+                    setVisibleCount(6)
+                  }}
+                  className={clsx(
+                    'px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5 tabular-nums',
+                    active
+                      ? 'bg-primary-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  )}
+                >
+                  <span>{label}</span>
+                  <span className={active ? 'text-white/90' : 'text-slate-400 dark:text-slate-500'}>
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
-        {/* Audit Log Table */}
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
-          {isLoading ? (
-            <div className="p-12 text-center text-gray-500 animate-pulse">
-              Loading audit logs...
+        {/* Audit Log Table Card */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          {isLoading || isRefetching ? (
+            <div className="p-6 space-y-3">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
+              ))}
             </div>
           ) : filteredLogs.length === 0 ? (
             <div className="text-center py-16 px-4">
-              <ClipboardList className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <h3 className="text-lg font-bold text-gray-800">No logs found</h3>
-              <p className="text-xs text-gray-500 max-w-sm mx-auto mt-1">
+              <ClipboardList className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+              <h3 className="text-base font-bold text-slate-800 dark:text-white">
+                No logs found
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">
                 {searchTerm || selectedAction !== 'ALL'
                   ? 'No audit log records match your filter criteria.'
                   : 'No system actions have been logged yet.'}
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-gray-600">
-                <thead className="bg-gray-50 text-[11px] uppercase font-bold text-gray-400 tracking-wider border-b border-gray-100">
-                  <tr>
-                    <th className="px-6 py-4">Timestamp</th>
-                    <th className="px-6 py-4">Staff User</th>
-                    <th className="px-6 py-4">Action</th>
-                    <th className="px-6 py-4">Target</th>
-                    <th className="px-6 py-4">Details</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {filteredLogs.map((log, idx) => {
-                    const time = log.createdAt || log.timestamp
-                    const staffName =
-                      log.user?.username ||
-                      log.user?.email ||
-                      log.staffName ||
-                      log.username ||
-                      'System / Staff'
-                    const target =
-                      log.target || log.targetType || log.entity || '—'
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
+                  <thead className="text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                    <tr>
+                      <th className="px-6 py-3.5">Time</th>
+                      <th className="px-6 py-3.5">Action</th>
+                      <th className="px-6 py-3.5">Staff</th>
+                      <th className="px-6 py-3.5">Details</th>
+                      <th className="px-6 py-3.5 text-right" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {groupedLogs.map((group, groupIdx) => (
+                      <React.Fragment key={group.date}>
+                        {/* Date Group Header Row */}
+                        <tr className="bg-slate-50/50 dark:bg-slate-800/30">
+                          <td colSpan={4} className="px-6 py-3 font-bold text-slate-900 dark:text-white text-sm">
+                            {group.date}
+                          </td>
+                          <td className="px-6 py-3 text-right text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {groupIdx === 0 && (
+                              <span>
+                                {visibleLogs.length} of {filteredLogs.length} entries shown
+                              </span>
+                            )}
+                          </td>
+                        </tr>
 
-                    return (
-                      <tr
-                        key={log.id || idx}
-                        className="hover:bg-gray-50/80 transition-colors"
-                      >
-                        {/* Timestamp */}
-                        <td className="px-6 py-4 whitespace-nowrap text-xs text-gray-700 font-mono">
-                          {formatManila(time, 'MMM d, yyyy h:mm:ss a')}
-                        </td>
+                        {group.items.map((log, idx) => {
+                          const rowId = log.id || `${group.date}-${idx}`
+                          const time = log.createdAt || log.timestamp
+                          const staffName =
+                            log.staffUser?.username ||
+                            log.user?.username ||
+                            log.user?.email ||
+                            log.staffName ||
+                            log.username ||
+                            'System / Staff'
+                          const { label, dot } = getActionDisplay(log.action)
+                          const isExpanded = Boolean(expandedRows[rowId])
 
-                        {/* Staff User */}
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-[10px]">
-                              {staffName.charAt(0).toUpperCase()}
-                            </div>
-                            <span className="font-semibold text-gray-900 text-xs">
-                              {staffName}
-                            </span>
-                          </div>
-                        </td>
+                          return (
+                            <React.Fragment key={rowId}>
+                              <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                                <td className="px-6 py-4 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                                  {formatManila(time, 'h:mm a')}
+                                </td>
 
-                        {/* Action Badge */}
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          {getActionBadge(log.action)}
-                        </td>
+                                <td className="px-6 py-4 whitespace-nowrap">
+                                  <div className="flex items-center gap-2.5">
+                                    <span className={clsx('w-2 h-2 rounded-full shrink-0', dot)} />
+                                    <span className="font-semibold text-slate-900 dark:text-white">
+                                      {label}
+                                    </span>
+                                  </div>
+                                </td>
 
-                        {/* Target */}
-                        <td className="px-6 py-4 whitespace-nowrap text-xs font-mono text-gray-700 font-medium">
-                          {target}
-                        </td>
+                                <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-700 dark:text-slate-300">
+                                  {staffName}
+                                </td>
 
-                        {/* Details */}
-                        <td className="px-6 py-4 text-xs text-gray-500 font-mono max-w-md truncate">
-                          {renderDetails(log.details || log.metadata)}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+                                <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300 max-w-md truncate">
+                                  {renderDetails(log)}
+                                </td>
+
+                                <td className="px-6 py-4 whitespace-nowrap text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleRaw(rowId)}
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
+                                  >
+                                    <span>Raw</span>
+                                    <ChevronDown
+                                      className={clsx(
+                                        'w-3.5 h-3.5 transition-transform duration-150',
+                                        isExpanded && 'rotate-180'
+                                      )}
+                                    />
+                                  </button>
+                                </td>
+                              </tr>
+
+                              {isExpanded && (
+                                <tr className="bg-slate-50/70 dark:bg-slate-800/30">
+                                  <td colSpan={5} className="px-6 py-3">
+                                    <pre className="text-xs font-mono text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700 overflow-x-auto">
+                                      {JSON.stringify(
+                                        {
+                                          id: log.id,
+                                          action: log.action,
+                                          targetId: log.targetId,
+                                          staff: staffName,
+                                          staffEmail: log.staffUser?.email || log.user?.email || null,
+                                          staffId: log.staffUser?.id || log.staffUserId || null,
+                                          createdAt: time,
+                                          details: log.details || log.metadata || null
+                                        },
+                                        null,
+                                        2
+                                      )}
+                                    </pre>
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
+                          )
+                        })}
+                      </React.Fragment>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {remainingCount > 0 && (
+                <div className="py-4 px-6 border-t border-slate-100 dark:border-slate-800 flex justify-center">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setVisibleCount((prev) => prev + 10)}
+                    className="tabular-nums"
+                  >
+                    Load {remainingCount} more {remainingCount === 1 ? 'entry' : 'entries'}
+                  </Button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

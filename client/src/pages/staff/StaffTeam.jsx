@@ -2,14 +2,14 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Mail, UserPlus, Copy, Check, Trash2, Shield, Users, Clock } from 'lucide-react'
+import { Mail, UserPlus, Copy, Check, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { getStaffTeam, inviteStaffMember, revokeStaffInvite, deleteStaffUser } from '../../lib/api'
 import { formatManila } from '../../lib/date'
 import PageShell from '../../components/layout/PageShell'
-import Card from '../../components/ui/Card'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
+import Modal from '../../components/ui/Modal'
 
 export const StaffTeam = () => {
   const { user } = useAuth()
@@ -17,9 +17,9 @@ export const StaffTeam = () => {
   const queryClient = useQueryClient()
 
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState('door_staff')
   const [lastInviteResult, setLastInviteResult] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
+  const [memberToRemove, setMemberToRemove] = useState(null)
 
   useEffect(() => {
     if (user && user.role !== 'organizer') {
@@ -40,7 +40,6 @@ export const StaffTeam = () => {
       toast.success(res.message || 'Invitation created')
       setLastInviteResult(res)
       setEmail('')
-      setRole('door_staff')
       queryClient.invalidateQueries({ queryKey: ['staff', 'team'] })
     },
     onError: (err) => {
@@ -62,11 +61,12 @@ export const StaffTeam = () => {
   const deleteUserMutation = useMutation({
     mutationFn: deleteStaffUser,
     onSuccess: () => {
-      toast.success('Staff account removed')
+      toast.success('Staff access removed')
+      setMemberToRemove(null)
       queryClient.invalidateQueries({ queryKey: ['staff', 'team'] })
     },
     onError: (err) => {
-      toast.error(err.response?.data?.error || 'Failed to remove staff account')
+      toast.error(err.response?.data?.error || 'Failed to remove staff access')
     }
   })
 
@@ -77,7 +77,7 @@ export const StaffTeam = () => {
       toast.error('Please enter a valid @gmail.com address')
       return
     }
-    inviteMutation.mutate({ email: trimmed, role })
+    inviteMutation.mutate({ email: trimmed, role: 'door_staff' })
   }
 
   const copyLink = async (url, id) => {
@@ -93,201 +93,281 @@ export const StaffTeam = () => {
 
   if (user && user.role !== 'organizer') return null
 
-  const users = data?.users || []
+  const users = (data?.users || []).filter((member) => member.role !== 'organizer')
   const invites = data?.invites || []
 
   return (
     <PageShell title="Staff Team">
-      <div className="space-y-6">
-        {/* Invite Form Card */}
-        <Card className="p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center">
-              <UserPlus className="w-5 h-5" />
-            </div>
+      <div className="space-y-5">
+        {/* Top Row: Invite Form + Pending Invitations */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Invite a staff member */}
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between">
             <div>
-              <h2 className="text-base font-bold text-slate-900">Invite Staff Member</h2>
-              <p className="text-xs text-slate-500">
-                Send a single-use Gmail invitation so a team member can set up their own Staff Portal account.
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Invite a staff member
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                They get a one-time link by email to set up their own Staff Portal account.
               </p>
-            </div>
-          </div>
 
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <div className="md:col-span-6">
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Gmail Address
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="teammate@gmail.com"
-                  className="w-full pl-9 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
-                />
-              </div>
-            </div>
-
-            <div className="md:col-span-3">
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Role
-              </label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
-              >
-                <option value="door_staff">Door Staff</option>
-                <option value="organizer">Organizer (Admin)</option>
-              </select>
-            </div>
-
-            <div className="md:col-span-3">
-              <Button
-                type="submit"
-                isLoading={inviteMutation.isPending}
-                className="w-full justify-center py-2.5"
-              >
-                <UserPlus className="w-4 h-4 mr-1.5" />
-                Send Invite
-              </Button>
-            </div>
-          </form>
-
-          {lastInviteResult?.inviteUrl && (
-            <div className="mt-4 p-3.5 rounded-xl bg-primary-50 border border-primary-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-primary-700">
-                  Invite link ready ({lastInviteResult.emailSent ? 'email sent' : 'email not configured — share link manually'})
-                </p>
-                <p className="text-xs text-slate-600 truncate mt-0.5">{lastInviteResult.inviteUrl}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyLink(lastInviteResult.inviteUrl, 'latest')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-gray-200 text-xs font-semibold text-slate-700 hover:text-primary-600 shrink-0 cursor-pointer"
-              >
-                {copiedId === 'latest' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedId === 'latest' ? 'Copied' : 'Copy Link'}</span>
-              </button>
-            </div>
-          )}
-        </Card>
-
-        {/* Pending Invitations */}
-        <Card className="p-6">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-primary-600" />
-              <h3 className="text-sm font-bold text-slate-900">
-                Pending Invitations ({invites.length})
-              </h3>
-            </div>
-          </div>
-
-          {isLoading ? (
-            <p className="text-sm text-slate-500">Loading invitations...</p>
-          ) : isError ? (
-            <p className="text-sm text-red-600">Unable to load invitations.</p>
-          ) : invites.length === 0 ? (
-            <p className="text-sm text-slate-500">No pending invitations.</p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {invites.map((inv) => {
-                const inviteUrl = `${window.location.origin}/staff/accept-invite?token=${inv.token}`
-                const isExpired = new Date(inv.expiresAt) <= new Date()
-                return (
-                  <div key={inv.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-slate-900">{inv.email}</span>
-                        <Badge variant={inv.role === 'organizer' ? 'primary' : 'neutral'}>
-                          {inv.role === 'organizer' ? 'Organizer' : 'Door Staff'}
-                        </Badge>
-                        {isExpired && <Badge variant="danger">Expired</Badge>}
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Expires {formatManila(inv.expiresAt, 'MMM d, yyyy · h:mm a')}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => copyLink(inviteUrl, inv.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-medium text-slate-600 hover:text-primary-600 cursor-pointer"
-                      >
-                        {copiedId === inv.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{copiedId === inv.id ? 'Copied' : 'Copy Link'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => revokeMutation.mutate(inv.id)}
-                        disabled={revokeMutation.isPending}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 text-xs font-medium text-red-600 hover:bg-red-50 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Revoke</span>
-                      </button>
-                    </div>
+              <form onSubmit={handleSubmit} className="mt-5">
+                <label
+                  htmlFor="staff-invite-email"
+                  className="block text-xs font-semibold text-slate-900 dark:text-slate-200 mb-2"
+                >
+                  Gmail address
+                </label>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <div className="relative flex-1">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="staff-invite-email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="teammate@gmail.com"
+                      className="w-full pl-10 pr-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+                    />
                   </div>
-                )
-              })}
+                  <Button
+                    type="submit"
+                    size="md"
+                    icon={UserPlus}
+                    isLoading={inviteMutation.isPending}
+                    className="px-5 py-2.5 justify-center shrink-0"
+                  >
+                    Send invite
+                  </Button>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2.5">
+                  They join as door staff.
+                </p>
+              </form>
             </div>
-          )}
-        </Card>
 
-        {/* Active Staff Accounts */}
-        <Card className="p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Users className="w-4 h-4 text-primary-600" />
-            <h3 className="text-sm font-bold text-slate-900">
-              Active Staff Accounts ({users.length})
+            {lastInviteResult?.inviteUrl && (
+              <div className="mt-4 p-3.5 rounded-xl bg-primary-50 dark:bg-primary-950/30 border border-primary-100 dark:border-primary-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-primary-700 dark:text-primary-300">
+                    Invite link ready ({lastInviteResult.emailSent ? 'email sent' : 'share link manually'})
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                    {lastInviteResult.inviteUrl}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyLink(lastInviteResult.inviteUrl, 'latest')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-primary-600 shrink-0 cursor-pointer"
+                >
+                  {copiedId === 'latest' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedId === 'latest' ? 'Copied' : 'Copy link'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Pending invitations */}
+          <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs flex flex-col">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-baseline gap-1.5">
+              <span>Pending invitations</span>
+              <span className="text-sm font-medium text-slate-400 dark:text-slate-500 tabular-nums">
+                {invites.length}
+              </span>
+            </h3>
+
+            {isLoading ? (
+              <div className="space-y-2.5 mt-4">
+                {[...Array(2)].map((_, i) => (
+                  <div key={i} className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
+                ))}
+              </div>
+            ) : isError ? (
+              <p className="text-sm text-red-600 mt-4">Unable to load invitations.</p>
+            ) : invites.length === 0 ? (
+              <div className="flex-1 flex flex-col justify-center py-8">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                  No pending invitations
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Invites you send wait here until they are accepted.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 mt-3">
+                {invites.map((inv) => {
+                  const inviteUrl = `${window.location.origin}/staff/accept-invite?token=${inv.token}`
+                  const isExpired = new Date(inv.expiresAt) <= new Date()
+                  return (
+                    <div key={inv.id} className="py-3 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {inv.email}
+                          </span>
+                          {isExpired && <Badge variant="danger">Expired</Badge>}
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          Expires {formatManila(inv.expiresAt, 'MMM d, yyyy · h:mm a')}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => copyLink(inviteUrl, inv.id)}
+                          title="Copy invite link"
+                          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-primary-600 cursor-pointer"
+                        >
+                          {copiedId === inv.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => revokeMutation.mutate(inv.id)}
+                          disabled={revokeMutation.isPending}
+                          title="Revoke invitation"
+                          className="p-2 rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom Row: Active Staff Table */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="px-6 pt-6 pb-3">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-baseline gap-1.5">
+              <span>Active staff</span>
+              <span className="text-sm font-medium text-slate-400 dark:text-slate-500 tabular-nums">
+                {users.length}
+              </span>
             </h3>
           </div>
 
           {isLoading ? (
-            <p className="text-sm text-slate-500">Loading staff accounts...</p>
+            <div className="p-6 space-y-3">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
+              ))}
+            </div>
+          ) : users.length === 0 ? (
+            <div className="px-6 py-10 text-center">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                No active staff yet
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Invited teammates will appear here once they accept their invite.
+              </p>
+            </div>
           ) : (
-            <div className="divide-y divide-slate-100">
-              {users.map((member) => {
-                const isSelf = member.id === user?.id
-                return (
-                  <div key={member.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-slate-900">{member.name}</span>
-                        <span className="text-xs text-slate-500">@{member.username}</span>
-                        <Badge variant={member.role === 'organizer' ? 'primary' : 'neutral'}>
-                          <Shield className="w-3 h-3 mr-1 inline" />
-                          {member.role === 'organizer' ? 'Organizer' : 'Door Staff'}
-                        </Badge>
-                        {isSelf && <Badge variant="success">You</Badge>}
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {member.email || 'Seeded account (no email)'} · Joined {formatManila(member.createdAt, 'MMM d, yyyy')}
-                      </p>
-                    </div>
-                    {!isSelf && (
-                      <button
-                        type="button"
-                        onClick={() => deleteUserMutation.mutate(member.id)}
-                        disabled={deleteUserMutation.isPending}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 text-xs font-medium text-red-600 hover:bg-red-50 self-start sm:self-auto cursor-pointer"
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
+                <thead className="text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                  <tr>
+                    <th className="px-6 py-3">Name</th>
+                    <th className="px-6 py-3">Email</th>
+                    <th className="px-6 py-3">Role</th>
+                    <th className="px-6 py-3 text-right" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {users.map((member) => {
+                    const isSelf = member.id === user?.id
+                    const roleLabel = member.role === 'organizer' ? 'Admin' : 'Door Staff'
+
+                    return (
+                      <tr
+                        key={member.id}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Remove</span>
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {member.name}
+                            </span>
+                            {isSelf && <Badge variant="success">You</Badge>}
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-4 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                          {member.email || `@${member.username}`}
+                        </td>
+
+                        <td className="px-6 py-4 whitespace-nowrap text-slate-700 dark:text-slate-300">
+                          {roleLabel}
+                        </td>
+
+                        <td className="px-6 py-4 whitespace-nowrap text-right">
+                          {!isSelf && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setMemberToRemove(member)}
+                            >
+                              Remove access
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
-        </Card>
+        </div>
       </div>
+
+      {/* Confirm Remove Access Modal */}
+      <Modal
+        isOpen={Boolean(memberToRemove)}
+        onClose={() => {
+          if (!deleteUserMutation.isPending) setMemberToRemove(null)
+        }}
+        title="Remove staff access"
+        description="This will revoke their Staff Portal access immediately."
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Are you sure you want to remove access for{' '}
+            <span className="font-semibold text-slate-900 dark:text-white">
+              {memberToRemove?.name}
+            </span>
+            {memberToRemove?.email ? ` (${memberToRemove.email})` : ''}?
+          </p>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={deleteUserMutation.isPending}
+              onClick={() => setMemberToRemove(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              isLoading={deleteUserMutation.isPending}
+              onClick={() => {
+                if (memberToRemove) {
+                  deleteUserMutation.mutate(memberToRemove.id)
+                }
+              }}
+            >
+              Remove access
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </PageShell>
   )
 }

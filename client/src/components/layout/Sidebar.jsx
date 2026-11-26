@@ -5,11 +5,11 @@ import {
   LayoutDashboard,
   QrCode,
   ClipboardList,
-  Settings,
   LogOut,
   X,
   UserCheck,
-  Users
+  Users,
+  HelpCircle
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import clsx from 'clsx'
@@ -52,7 +52,12 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
             icon: Users
           }
         ]
-      : [])
+      : []),
+    {
+      name: 'Help',
+      to: '/staff/help',
+      icon: HelpCircle
+    }
   ]
 
   return (
@@ -66,21 +71,18 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
         />
       )}
 
-      {/* Sidebar container */}
+      {/* Floating Sidebar (matching AttendeeLayout) */}
       <aside
         className={clsx(
-          'fixed inset-y-0 left-0 z-40 w-56 bg-primary-700 text-white flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto md:m-3 md:rounded-2xl md:shadow-lg md:shadow-primary-900/15 overflow-hidden',
+          'fixed inset-y-0 left-0 z-40 w-52 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-r md:border border-slate-200/80 dark:border-slate-800 flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto md:m-3 md:rounded-2xl md:shadow-sm overflow-hidden shrink-0',
           isOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
         {/* Brand / Logo */}
-        <div className="h-16 flex items-center justify-between px-6 border-b border-primary-700/50">
-          <div>
-            <span className="text-xl font-extrabold tracking-tight text-white block leading-none">
+        <div className="h-16 flex items-center justify-between px-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="pl-4">
+            <span className="text-xl font-extrabold tracking-tight text-primary-700 dark:text-white block leading-none">
               convene
-            </span>
-            <span className="text-[10px] tracking-wider text-primary-200 uppercase font-semibold block mt-1">
-              Staff Portal
             </span>
           </div>
 
@@ -88,7 +90,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="md:hidden p-1.5 rounded-lg text-primary-200 hover:text-white hover:bg-primary-700 focus:outline-none"
+            className="md:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/10 dark:hover:text-white focus:outline-none"
             aria-label="Close sidebar"
           >
             <X className="w-5 h-5" />
@@ -96,7 +98,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
+        <nav className="flex-1 px-3 py-6 space-y-1.5 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon
             return (
@@ -106,55 +108,39 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
                 onClick={() => onClose?.()}
                 className={({ isActive }) =>
                   clsx(
-                    'flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
+                    'flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
                     isActive
-                      ? 'bg-white text-primary-800 shadow-sm font-semibold'
-                      : 'text-primary-100 hover:bg-primary-700/60 hover:text-white'
+                      ? 'bg-primary-50 text-primary-700 font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/5 dark:hover:text-white'
                   )
                 }
               >
-                <Icon className="w-5 h-5 shrink-0" />
+                <Icon className="w-4 h-4 shrink-0" />
                 <span>{item.name}</span>
               </NavLink>
             )
           })}
 
-          {/* Public Event Catalog link for quick preview */}
-          <div className="pt-4 mt-4 border-t border-primary-700/50">
-            <a
-              href="/"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-primary-200 hover:bg-primary-700/40 hover:text-white transition-colors"
-            >
-              <UserCheck className="w-4 h-4" />
-              <span>Public Site</span>
-            </a>
-          </div>
         </nav>
 
-        {/* Bottom User Profile & Logout */}
-        <div className="p-4 border-t border-primary-700/50 bg-primary-900/40">
-          <div className="flex items-center gap-3 mb-3 px-2">
-            <div className="w-9 h-9 rounded-full bg-primary-600 border border-primary-400/40 flex items-center justify-center font-bold text-sm text-white">
-              {user?.username ? user.username.charAt(0).toUpperCase() : 'S'}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-white truncate">
-                {user?.username || 'Staff User'}
-              </p>
-              <p className="text-xs text-primary-300 truncate">
-                {user?.role || 'Administrator'}
-              </p>
-            </div>
-          </div>
+        {/* Bottom Links: Public Site & Logout */}
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800 space-y-1">
+          <a
+            href="/"
+            target="_blank"
+            rel="noreferrer"
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/5 dark:hover:text-white transition-all"
+          >
+            <UserCheck className="w-4 h-4 shrink-0" />
+            <span>Public Site</span>
+          </a>
 
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-primary-200 hover:bg-red-500/20 hover:text-red-200 border border-primary-700/50 hover:border-red-400/30 transition-all"
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/5 dark:hover:text-white transition-all cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-4 h-4 shrink-0" />
             <span>Sign out</span>
           </button>
         </div>

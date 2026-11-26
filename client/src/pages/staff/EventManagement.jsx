@@ -4,15 +4,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Calendar,
   Plus,
-  Edit2,
+  Pencil,
   Users,
   QrCode,
   CheckCircle,
   XCircle,
   AlertTriangle,
-  MoreVertical,
   MapPin,
-  Clock,
   Search
 } from 'lucide-react'
 import {
@@ -37,6 +35,7 @@ export const EventManagement = () => {
 
   const [searchTerm, setSearchTerm] = useState('')
   const [filterStatus, setFilterStatus] = useState('ALL')
+  const [publishingId, setPublishingId] = useState(null)
 
   // Modal State for Create / Edit
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -105,17 +104,24 @@ export const EventManagement = () => {
   })
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, status }) => updateEventStatus(id, status),
-    onSuccess: () => {
+    mutationFn: ({ id, status }) => updateEventStatus(id, String(status).toLowerCase()),
+    onMutate: ({ id, status }) => {
+      if (String(status).toLowerCase() === 'published') {
+        setPublishingId(id)
+      }
+    },
+    onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['staff', 'events'] })
       queryClient.invalidateQueries({ queryKey: ['staff', 'dashboard'] })
-      toast.success(`Event status changed to ${confirmDialog.targetStatus}!`)
+      queryClient.invalidateQueries({ queryKey: ['events'] })
+      toast.success(`Event ${String(variables.status).toLowerCase()}!`)
       setConfirmDialog({ isOpen: false, event: null, targetStatus: '' })
     },
     onError: (err) => {
-      const msg = err.response?.data?.message || 'Failed to update status.'
+      const msg = err.response?.data?.error || err.response?.data?.message || 'Failed to update status.'
       toast.error(msg)
-    }
+    },
+    onSettled: () => setPublishingId(null)
   })
 
   // Format date to YYYY-MM-DDTHH:mm for datetime-local input
@@ -238,6 +244,20 @@ export const EventManagement = () => {
     }
   }
 
+  const isPastEvent = (ev) => {
+    const endVal = ev.endsAt || ev.endDate || ev.startsAt || ev.startDate
+    return endVal ? new Date(endVal) < new Date() : false
+  }
+
+  const filterCounts = {
+    ALL: events.length,
+    PUBLISHED: events.filter((e) => e.status?.toUpperCase() === 'PUBLISHED' && !isPastEvent(e)).length,
+    DRAFT: events.filter((e) => e.status?.toUpperCase() === 'DRAFT').length,
+    PAST: events.filter((e) => isPastEvent(e)).length,
+    CLOSED: events.filter((e) => e.status?.toUpperCase() === 'CLOSED').length,
+    CANCELLED: events.filter((e) => e.status?.toUpperCase() === 'CANCELLED').length
+  }
+
   // Filter events
   const filteredEvents = events.filter((ev) => {
     const matchesSearch =
@@ -245,217 +265,219 @@ export const EventManagement = () => {
       ev.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       ev.venue?.toLowerCase().includes(searchTerm.toLowerCase())
 
+    const past = isPastEvent(ev)
     const matchesStatus =
-      filterStatus === 'ALL' ||
-      ev.status?.toUpperCase() === filterStatus.toUpperCase()
+      filterStatus === 'ALL'
+        ? true
+        : filterStatus === 'PAST'
+        ? past
+        : filterStatus === 'PUBLISHED'
+        ? ev.status?.toUpperCase() === 'PUBLISHED' && !past
+        : ev.status?.toUpperCase() === filterStatus.toUpperCase()
 
     return matchesSearch && matchesStatus
   })
 
   return (
     <PageShell
-      title="Event Management"
-      subtitle="Create, configure, and monitor your organization's events"
+      title="Events"
       action={
         <Button onClick={openCreateModal} icon={Plus} size="sm">
-          Add Event
+          Create event
         </Button>
       }
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* Filters and Search Bar */}
-        <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="w-full sm:w-80">
-            <Input
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="relative w-full lg:w-80">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
               type="text"
-              placeholder="Search events by title or venue..."
+              placeholder="Search by title or venue"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              icon={Search}
+              className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl text-sm text-slate-900 dark:text-white placeholder-slate-400 shadow-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-colors"
             />
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
-            {['ALL', 'PUBLISHED', 'DRAFT', 'CLOSED', 'CANCELLED'].map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setFilterStatus(st)}
-                className={clsx(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors uppercase tracking-wider',
-                  filterStatus === st
-                    ? 'bg-primary-600 text-white'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                )}
-              >
-                {st}
-              </button>
-            ))}
+          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-x-auto max-w-full">
+            {[
+              { key: 'ALL', label: 'All' },
+              { key: 'PUBLISHED', label: 'Published' },
+              { key: 'DRAFT', label: 'Draft' },
+              { key: 'PAST', label: 'Past' },
+              { key: 'CLOSED', label: 'Closed' },
+              { key: 'CANCELLED', label: 'Cancelled' }
+            ].map(({ key, label }) => {
+              const active = filterStatus === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilterStatus(key)}
+                  className={clsx(
+                    'px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5 tabular-nums',
+                    active
+                      ? 'bg-primary-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  )}
+                >
+                  <span>{label}</span>
+                  <span className={active ? 'text-white/90' : 'text-slate-400 dark:text-slate-500'}>
+                    {filterCounts[key]}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
         {/* Events Table */}
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
           {isLoading ? (
-            <div className="p-8 text-center text-gray-500 animate-pulse">
-              Loading events...
+            <div className="p-6 space-y-3">
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="h-14 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
+              ))}
             </div>
           ) : filteredEvents.length === 0 ? (
             <div className="text-center py-16 px-4">
-              <Calendar className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <h3 className="text-lg font-bold text-gray-800">No events found</h3>
-              <p className="text-xs text-gray-500 max-w-sm mx-auto mt-1 mb-6">
+              <Calendar className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+              <h3 className="text-base font-bold text-slate-800 dark:text-white">
+                {filterStatus === 'PAST' ? 'No past events' : 'No events found'}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1 mb-5">
                 {searchTerm || filterStatus !== 'ALL'
                   ? 'No events match your current filter criteria.'
                   : 'Get started by creating your first event.'}
               </p>
-              <Button onClick={openCreateModal} icon={Plus} size="sm">
-                Add Event
-              </Button>
+              {filterStatus === 'ALL' && !searchTerm && (
+                <Button onClick={openCreateModal} icon={Plus} size="sm">
+                  Create event
+                </Button>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-gray-600">
-                <thead className="bg-gray-50 text-[11px] uppercase font-bold text-gray-400 tracking-wider border-b border-gray-100">
+              <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
+                <thead className="bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
                   <tr>
-                    <th className="px-6 py-4">Event Info</th>
-                    <th className="px-6 py-4">Date & Time</th>
-                    <th className="px-6 py-4">Capacity</th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4 text-right">Actions</th>
+                    <th className="px-6 py-3.5">Event</th>
+                    <th className="px-6 py-3.5">Date &amp; Time</th>
+                    <th className="px-6 py-3.5">Registered</th>
+                    <th className="px-6 py-3.5">Status</th>
+                    <th className="px-6 py-3.5 text-right" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredEvents.map((event) => {
                     const capacity = Number(event.capacity) || 0
                     const regCount =
+                      event.counts?.confirmed ??
                       event._count?.registrations ??
                       event.registeredCount ??
                       event.attendeesCount ??
                       (Array.isArray(event.registrations)
                         ? event.registrations.length
                         : 0)
+                    const isDraft = event.status?.toUpperCase() === 'DRAFT'
+                    const past = isPastEvent(event)
 
                     return (
-                      <tr key={event.id} className="hover:bg-gray-50/80 transition-colors">
+                      <tr
+                        key={event.id}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                      >
                         <td className="px-6 py-4">
-                          <div className="font-bold text-gray-900">
+                          <div className="font-semibold text-slate-900 dark:text-white">
                             {event.title}
                           </div>
-                          <div className="text-xs text-gray-400 flex items-center gap-1.5 mt-0.5">
-                            <MapPin className="w-3.5 h-3.5" />
+                          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
+                            <MapPin className="w-3.5 h-3.5 shrink-0" />
                             <span>{event.venue || 'TBA'}</span>
                           </div>
                         </td>
 
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-xs text-gray-900 font-medium">
+                          <div className="text-xs text-slate-900 dark:text-white font-medium">
                             {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy')}
                           </div>
-                          <div className="text-[11px] text-gray-400">
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                             {formatManila(event.startsAt || event.startDate, 'h:mm a')} –{' '}
                             {formatManila(event.endsAt || event.endDate, 'h:mm a')}
                           </div>
                         </td>
 
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="font-semibold text-gray-900">
+                        <td className="px-6 py-4 whitespace-nowrap tabular-nums">
+                          <span className="font-semibold text-slate-900 dark:text-white">
                             {regCount}
                           </span>
-                          <span className="text-gray-400"> / {capacity || '∞'}</span>
+                          <span className="text-slate-400 dark:text-slate-500">
+                            {' '}/ {capacity || '∞'}
+                          </span>
                         </td>
 
                         <td className="px-6 py-4 whitespace-nowrap">
-                          {getStatusBadge(event.status)}
+                          <div className="flex items-center gap-1.5">
+                            {getStatusBadge(event.status)}
+                            {past && (
+                              <Badge variant="gray">Past</Badge>
+                            )}
+                          </div>
                         </td>
 
                         <td className="px-6 py-4 whitespace-nowrap text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {/* Edit Button */}
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => openEditModal(event)}
-                              icon={Edit2}
-                              title="Edit event"
-                            >
-                              Edit
-                            </Button>
+                          <div className="flex items-center justify-end gap-2">
+                            {isDraft ? (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                isLoading={publishingId === event.id}
+                                onClick={() =>
+                                  statusMutation.mutate({
+                                    id: event.id,
+                                    status: 'published'
+                                  })
+                                }
+                                className="min-w-[104px] justify-center"
+                              >
+                                Publish
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                icon={QrCode}
+                                onClick={() =>
+                                  navigate(`/staff/events/${event.id}/checkin`)
+                                }
+                                className="min-w-[104px] justify-center"
+                              >
+                                Check in
+                              </Button>
+                            )}
 
-                            {/* View Attendees */}
                             <Button
                               variant="secondary"
                               size="sm"
+                              icon={Users}
                               onClick={() =>
                                 navigate(`/staff/events/${event.id}/attendees`)
                               }
-                              icon={Users}
                             >
                               Attendees
                             </Button>
 
-                            {/* Check In */}
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() =>
-                                navigate(`/staff/events/${event.id}/checkin`)
-                              }
-                              icon={QrCode}
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(event)}
+                              title="Edit event"
+                              aria-label={`Edit ${event.title}`}
+                              className="w-9 h-9 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
                             >
-                              Check In
-                            </Button>
-
-                            {/* Status Toggles */}
-                            {event.status?.toUpperCase() === 'DRAFT' && (
-                              <Button
-                                variant="primary"
-                                size="sm"
-                                onClick={() =>
-                                  setConfirmDialog({
-                                    isOpen: true,
-                                    event,
-                                    targetStatus: 'PUBLISHED'
-                                  })
-                                }
-                              >
-                                Publish
-                              </Button>
-                            )}
-
-                            {event.status?.toUpperCase() === 'PUBLISHED' && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-amber-600 hover:bg-amber-50"
-                                onClick={() =>
-                                  setConfirmDialog({
-                                    isOpen: true,
-                                    event,
-                                    targetStatus: 'CLOSED'
-                                  })
-                                }
-                              >
-                                Close
-                              </Button>
-                            )}
-
-                            {event.status?.toUpperCase() === 'CLOSED' && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-green-600 hover:bg-green-50"
-                                onClick={() =>
-                                  setConfirmDialog({
-                                    isOpen: true,
-                                    event,
-                                    targetStatus: 'PUBLISHED'
-                                  })
-                                }
-                              >
-                                Reopen
-                              </Button>
-                            )}
+                              <Pencil className="w-4 h-4" />
+                            </button>
                           </div>
                         </td>
                       </tr>

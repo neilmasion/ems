@@ -926,6 +926,7 @@ router.get('/audit-logs', async (req, res, next) => {
             id: true,
             name: true,
             username: true,
+            email: true,
             role: true
           }
         }
@@ -945,7 +946,7 @@ const inviteStaffSchema = z.object({
     .toLowerCase()
     .email('Invalid email address')
     .regex(/^[^@\s]+@gmail\.com$/i, 'Only @gmail.com addresses are allowed'),
-  role: z.enum(['door_staff', 'organizer']).default('door_staff')
+  role: z.literal('door_staff').optional().default('door_staff')
 });
 
 /**

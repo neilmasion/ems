@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Menu, Sun, Moon, User } from 'lucide-react'
+import { Menu, Sun, Moon } from 'lucide-react'
 import Sidebar from './Sidebar'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../hooks/useTheme'
@@ -10,19 +10,19 @@ export const PageShell = ({ title, subtitle, action, children }) => {
   const { isDark, toggleTheme } = useTheme()
 
   return (
-    <div className="h-screen overflow-hidden bg-[#f4f7fe] flex">
+    <div className="h-screen overflow-hidden bg-[#f4f7fe] dark:bg-slate-950 flex">
       {/* Sidebar */}
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto">
         {/* Top Header */}
-        <header className="h-16 bg-[#f4f7fe]/90 backdrop-blur-sm border-b border-blue-100/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30">
+        <header className="h-16 md:mt-3 bg-[#f4f7fe]/90 dark:bg-slate-950/90 backdrop-blur-sm border-b border-slate-200/60 dark:border-slate-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="md:hidden p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 focus:outline-none"
+              className="md:hidden p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 focus:outline-none"
               aria-label="Open sidebar"
             >
               <Menu className="w-5 h-5" />
@@ -30,11 +30,11 @@ export const PageShell = ({ title, subtitle, action, children }) => {
 
             {title && (
               <div>
-                <h1 className="text-xl font-bold text-gray-900 leading-tight">
+                <h1 className="text-xl font-bold text-slate-900 dark:text-white leading-tight">
                   {title}
                 </h1>
                 {subtitle && (
-                  <p className="text-xs text-gray-500 hidden sm:block">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">
                     {subtitle}
                   </p>
                 )}
@@ -48,23 +48,16 @@ export const PageShell = ({ title, subtitle, action, children }) => {
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-primary-600 shadow-xs transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 shadow-xs transition-colors cursor-pointer"
               title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
               aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             >
-              {isDark ? <Sun className="w-4 h-4 text-white" /> : <Moon className="w-4 h-4" />}
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            <div className="h-6 w-px bg-gray-200 hidden sm:block" />
-
-            <div className="flex items-center gap-2 pl-2">
-              <div className="w-8 h-8 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-semibold text-xs border border-primary-200">
-                {user?.username ? user.username.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
-              </div>
-              <span className="text-sm font-medium text-gray-700 hidden sm:inline-block">
-                {user?.username || 'Staff'}
-              </span>
-            </div>
+            <span className="text-sm font-medium text-slate-600 dark:text-slate-300 hidden sm:inline-block">
+              {user?.username || 'Staff'}
+            </span>
           </div>
         </header>
 

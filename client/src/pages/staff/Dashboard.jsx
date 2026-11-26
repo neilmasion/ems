@@ -1,370 +1,455 @@
-import React from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import React, { useState, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Calendar,
+  MapPin,
   Users,
-  CheckCircle2,
-  Clock,
-  ArrowRight,
-  TrendingUp,
-  QrCode,
-  UserCheck,
+  ScanLine,
   Plus
 } from 'lucide-react'
-import { getDashboard, getStaffEvents } from '../../lib/api'
+import { getDashboard, getStaffEvents, updateEventStatus } from '../../lib/api'
 import { formatManila } from '../../lib/date'
-import { useAuth } from '../../context/AuthContext'
 import PageShell from '../../components/layout/PageShell'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import clsx from 'clsx'
 
 export const Dashboard = () => {
-  const { user } = useAuth()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [publishingId, setPublishingId] = useState(null)
 
-  // Query dashboard statistics & staff events
   const { data: dashboardData, isLoading: isDashboardLoading } = useQuery({
     queryKey: ['staff', 'dashboard'],
     queryFn: async () => {
       try {
         return await getDashboard()
-      } catch (err) {
-        // Fallback to synthesizing dashboard stats from events
+      } catch {
         const eventsData = await getStaffEvents()
-        const events = Array.isArray(eventsData)
+        const rawEvents = Array.isArray(eventsData)
           ? eventsData
           : eventsData?.events || eventsData?.data || []
 
-        const totalEvents = events.length
-        let totalRegistrations = 0
-        let totalCheckedIn = 0
-        let todayEvents = 0
+        const normalized = rawEvents.map((ev) => ({
+          ...ev,
+          totalRegistered: ev.counts?.total ?? ev.totalRegistered ?? 0,
+          confirmed: ev.counts?.confirmed ?? ev.confirmed ?? 0,
+          waitlisted: ev.counts?.waitlisted ?? ev.waitlisted ?? 0,
+          checkedIn: ev.counts?.checkedIn ?? ev.checkedIn ?? 0,
+          spotsLeft: ev.counts?.spotsLeft ?? Math.max(0, (ev.capacity || 0) - (ev.counts?.confirmed ?? 0))
+        }))
 
-        const todayStr = new Date().toISOString().slice(0, 10)
-
-        events.forEach((ev) => {
-          const regCount =
-            ev._count?.registrations ??
-            ev.registeredCount ??
-            ev.attendeesCount ??
-            ev.confirmedCount ??
-            0
-          const checkCount = ev.checkedInCount ?? ev._count?.checkIns ?? 0
-          totalRegistrations += Number(regCount) || 0
-          totalCheckedIn += Number(checkCount) || 0
-
-          if ((ev.startsAt || ev.startDate) && (ev.startsAt || ev.startDate).slice(0, 10) === todayStr) {
-            todayEvents++
-          }
-        })
-
-        return {
-          stats: {
-            totalEvents,
-            totalRegistrations,
-            totalCheckedIn,
-            todayEvents
-          },
-          events
-        }
+        return { events: normalized }
       }
     }
   })
 
-  // Normalize stats and events list
-  const stats = dashboardData?.stats || {
-    totalEvents: dashboardData?.totalEvents ?? 0,
-    totalRegistrations: dashboardData?.totalRegistrations ?? 0,
-    totalCheckedIn: dashboardData?.totalCheckedIn ?? 0,
-    todayEvents: dashboardData?.todayEvents ?? 0
-  }
+  const publishMutation = useMutation({
+    mutationFn: (eventId) => updateEventStatus(eventId, 'published'),
+    onMutate: (eventId) => setPublishingId(eventId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['staff', 'dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['staff', 'events'] })
+      queryClient.invalidateQueries({ queryKey: ['events'] })
+    },
+    onSettled: () => setPublishingId(null)
+  })
 
-  const events =
-    dashboardData?.events ||
-    dashboardData?.recentEvents ||
-    dashboardData?.data ||
-    []
+  const events = useMemo(() => {
+    const raw =
+      dashboardData?.events ||
+      dashboardData?.recentEvents ||
+      dashboardData?.data ||
+      []
 
-  const getStatusBadge = (status = 'PUBLISHED') => {
-    switch (status.toUpperCase()) {
-      case 'PUBLISHED':
+    return raw.map((ev) => {
+      const capacity = Number(ev.capacity) || 0
+      const confirmed =
+        ev.confirmed ??
+        ev.counts?.confirmed ??
+        ev._count?.registrations ??
+        ev.registeredCount ??
+        0
+      const waitlisted = ev.waitlisted ?? ev.counts?.waitlisted ?? 0
+      const checkedIn = ev.checkedIn ?? ev.counts?.checkedIn ?? ev._count?.checkIns ?? 0
+      const spotsLeft = ev.spotsLeft ?? ev.counts?.spotsLeft ?? Math.max(0, capacity - confirmed)
+
+      return {
+        ...ev,
+        capacity,
+        confirmed: Number(confirmed) || 0,
+        waitlisted: Number(waitlisted) || 0,
+        checkedIn: Number(checkedIn) || 0,
+        spotsLeft: Number(spotsLeft) || 0
+      }
+    })
+  }, [dashboardData])
+
+  const metrics = useMemo(() => {
+    const now = new Date()
+    const todayStr = now.toISOString().slice(0, 10)
+
+    const publishedEvents = events.filter((e) => (e.status || '').toLowerCase() === 'published')
+    const draftEvents = events.filter((e) => (e.status || '').toLowerCase() === 'draft')
+
+    const publishedRegistrations = publishedEvents.reduce((sum, e) => sum + e.confirmed, 0)
+    const totalWaitlisted = events.reduce((sum, e) => sum + e.waitlisted, 0)
+
+    const todayEvents = events.filter((e) => {
+      const start = e.startsAt || e.startDate
+      return start && String(start).slice(0, 10) === todayStr
+    })
+    const checkedInToday = todayEvents.reduce((sum, e) => sum + e.checkedIn, 0)
+
+    const fullEvent = publishedEvents.find((e) => e.capacity > 0 && e.confirmed >= e.capacity)
+
+    const upcomingPublished = publishedEvents
+      .filter((e) => new Date(e.endsAt || e.startsAt || e.startDate) >= now)
+      .sort((a, b) => new Date(a.startsAt || a.startDate) - new Date(b.startsAt || b.startDate))
+
+    const nextEvent = upcomingPublished[0] || publishedEvents[0] || events[0] || null
+
+    return {
+      totalEvents: events.length,
+      publishedCount: publishedEvents.length,
+      draftCount: draftEvents.length,
+      publishedRegistrations,
+      checkedInToday,
+      todayEventsCount: todayEvents.length,
+      totalWaitlisted,
+      fullEvent,
+      nextEvent
+    }
+  }, [events])
+
+  const filteredEvents = useMemo(() => {
+    const sorted = [...events].sort(
+      (a, b) => new Date(a.startsAt || a.startDate) - new Date(b.startsAt || b.startDate)
+    )
+    if (statusFilter === 'all') return sorted
+    return sorted.filter((e) => (e.status || '').toLowerCase() === statusFilter)
+  }, [events, statusFilter])
+
+  const getStatusBadge = (status = 'published') => {
+    switch (status.toLowerCase()) {
+      case 'published':
         return <Badge variant="success" withDot>Published</Badge>
-      case 'DRAFT':
-        return <Badge variant="gray">Draft</Badge>
-      case 'CLOSED':
-        return <Badge variant="warning">Closed</Badge>
-      case 'CANCELLED':
-        return <Badge variant="danger">Cancelled</Badge>
+      case 'draft':
+        return <Badge variant="gray" withDot>Draft</Badge>
+      case 'closed':
+        return <Badge variant="warning" withDot>Closed</Badge>
+      case 'cancelled':
+        return <Badge variant="danger" withDot>Cancelled</Badge>
       default:
-        return <Badge variant="purple">{status}</Badge>
+        return <Badge variant="purple" withDot>{status}</Badge>
     }
   }
+
+  const nextEvent = metrics.nextEvent
+  const nextFillRate =
+    nextEvent && nextEvent.capacity > 0
+      ? Math.round((nextEvent.confirmed / nextEvent.capacity) * 100)
+      : 0
 
   return (
     <PageShell
       title="Dashboard"
-      subtitle="Overview of events, attendance, and quick management tools"
       action={
         <Button
           size="sm"
           onClick={() => navigate('/staff/events?action=new')}
           icon={Plus}
         >
-          Create Event
+          Create event
         </Button>
       }
     >
-      <div className="space-y-8">
-        {/* Welcome Header */}
-        <div className="bg-primary-700 rounded-2xl p-6 sm:p-8 text-white shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Welcome back, {user?.username || 'Staff'}!
-            </h2>
-            <p className="text-primary-100 text-sm mt-1">
-              Here is what is happening across your events today.
-            </p>
+      <div className="space-y-5">
+        {/* Next Event Hero Card */}
+        {isDashboardLoading ? (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
+            <div className="h-24 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
           </div>
+        ) : nextEvent ? (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="min-w-0 lg:max-w-sm">
+              <p className="text-xs font-semibold text-primary-600 dark:text-primary-400">
+                Next event
+              </p>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight mt-1">
+                {nextEvent.title}
+              </h2>
+              <div className="mt-2.5 space-y-1 text-sm text-slate-500 dark:text-slate-400">
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4 shrink-0 text-slate-400" />
+                  <span>{formatManila(nextEvent.startsAt || nextEvent.startDate, 'MMM d, yyyy, h:mm a')}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 shrink-0 text-slate-400" />
+                  <span className="truncate">{nextEvent.venue}</span>
+                </div>
+              </div>
+            </div>
 
-          <div className="flex items-center gap-3">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => navigate('/staff/checkin')}
-              icon={QrCode}
-              className="bg-white/10 hover:bg-white/20 text-white border-white/20"
-            >
-              Live Check-In
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => navigate('/staff/events')}
-              icon={Calendar}
-              className="bg-white/10 hover:bg-white/20 text-white border-white/20"
-            >
-              All Events
-            </Button>
+            <div className="flex-1 max-w-sm">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+                  {nextEvent.confirmed}
+                </span>
+                <span className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+                  of {nextEvent.capacity || '∞'} registered
+                </span>
+              </div>
+              {nextEvent.capacity > 0 && (
+                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2.5">
+                  <div
+                    className="h-full bg-primary-600 rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min(100, nextFillRate)}%` }}
+                  />
+                </div>
+              )}
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 tabular-nums">
+                {nextEvent.spotsLeft} {nextEvent.spotsLeft === 1 ? 'spot' : 'spots'} left. {nextEvent.waitlisted} on the waitlist.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2.5 shrink-0 sm:min-w-[180px]">
+              <Button
+                size="md"
+                onClick={() => navigate(`/staff/events/${nextEvent.id}/checkin`)}
+                icon={ScanLine}
+                className="justify-center py-2.5"
+              >
+                Open check-in
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => navigate(`/staff/events/${nextEvent.id}/attendees`)}
+                icon={Users}
+                className="justify-center py-2.5"
+              >
+                View attendees
+              </Button>
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {/* 4 Summary Stat Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {/* Total Events */}
-          <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-xs flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
-              <Calendar className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                Total Events
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            {
+              label: 'Events',
+              value: metrics.totalEvents,
+              subtext: `${metrics.publishedCount} published, ${metrics.draftCount} draft`
+            },
+            {
+              label: 'Registrations',
+              value: metrics.publishedRegistrations,
+              subtext: 'Across published events'
+            },
+            {
+              label: 'Checked in today',
+              value: metrics.checkedInToday,
+              subtext:
+                metrics.todayEventsCount === 0
+                  ? 'No event is running today'
+                  : `${metrics.todayEventsCount} event${metrics.todayEventsCount > 1 ? 's' : ''} running today`
+            },
+            {
+              label: 'Waitlisted',
+              value: metrics.totalWaitlisted,
+              subtext: metrics.fullEvent
+                ? `${metrics.fullEvent.title.split(':')[0]} is full`
+                : metrics.totalWaitlisted > 0
+                ? 'Across all events'
+                : 'No waitlisted attendees'
+            }
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs"
+            >
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {stat.label}
               </p>
-              <h3 className="text-2xl font-black text-gray-900 mt-0.5">
-                {isDashboardLoading ? '—' : stats.totalEvents}
-              </h3>
-            </div>
-          </div>
-
-          {/* Total Registrations */}
-          <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-xs flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-              <Users className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                Total Registrations
+              {isDashboardLoading ? (
+                <div className="h-8 w-12 bg-slate-100 dark:bg-slate-800 rounded-md animate-pulse mt-1.5" />
+              ) : (
+                <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums leading-tight mt-1">
+                  {stat.value}
+                </p>
+              )}
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
+                {stat.subtext}
               </p>
-              <h3 className="text-2xl font-black text-gray-900 mt-0.5">
-                {isDashboardLoading ? '—' : stats.totalRegistrations}
-              </h3>
             </div>
-          </div>
-
-          {/* Total Checked In */}
-          <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-xs flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-green-50 text-green-600 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                Total Checked In
-              </p>
-              <h3 className="text-2xl font-black text-gray-900 mt-0.5">
-                {isDashboardLoading ? '—' : stats.totalCheckedIn}
-              </h3>
-            </div>
-          </div>
-
-          {/* Today's Events */}
-          <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-xs flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-              <Clock className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                Today's Events
-              </p>
-              <h3 className="text-2xl font-black text-gray-900 mt-0.5">
-                {isDashboardLoading ? '—' : stats.todayEvents}
-              </h3>
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* Per-Event Stats Table */}
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
-          <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-bold text-gray-900">
-                Active & Upcoming Events
-              </h3>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Real-time capacity tracking and check-in ratios
-              </p>
-            </div>
+        {/* Events Table Card */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Events
+            </h3>
 
-            <Link
-              to="/staff/events"
-              className="text-xs font-semibold text-primary-600 hover:text-primary-700 flex items-center gap-1"
-            >
-              <span>Manage all</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <div className="inline-flex items-center p-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700">
+              {[
+                { key: 'all', label: 'All', count: metrics.totalEvents },
+                { key: 'published', label: 'Published', count: metrics.publishedCount },
+                { key: 'draft', label: 'Draft', count: metrics.draftCount }
+              ].map((tab) => {
+                const active = statusFilter === tab.key
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key)}
+                    className={clsx(
+                      'px-3.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 tabular-nums',
+                      active
+                        ? 'bg-primary-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    )}
+                  >
+                    <span>{tab.label}</span>
+                    <span className={active ? 'text-white/90' : 'text-slate-400 dark:text-slate-500'}>
+                      {tab.count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
-          {events.length === 0 ? (
+          {isDashboardLoading ? (
+            <div className="p-6 space-y-3">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
+              ))}
+            </div>
+          ) : filteredEvents.length === 0 ? (
             <div className="text-center py-12 px-4">
-              <Calendar className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-              <p className="text-sm font-semibold text-gray-700">No events yet</p>
-              <p className="text-xs text-gray-400 mt-1 mb-4">
-                Get started by creating your first event.
+              <Calendar className="w-9 h-9 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                No {statusFilter === 'all' ? '' : `${statusFilter} `}events
               </p>
-              <Button
-                size="sm"
-                onClick={() => navigate('/staff/events?action=new')}
-                icon={Plus}
-              >
-                Create Event
-              </Button>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">
+                {statusFilter === 'all'
+                  ? 'Get started by creating your first event.'
+                  : 'Try switching to another filter tab.'}
+              </p>
+              {statusFilter === 'all' && (
+                <Button
+                  size="sm"
+                  onClick={() => navigate('/staff/events?action=new')}
+                  icon={Plus}
+                >
+                  Create event
+                </Button>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-gray-600">
-                <thead className="bg-gray-50 text-[11px] uppercase font-bold text-gray-400 tracking-wider border-b border-gray-100">
+              <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
+                <thead className="bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
                   <tr>
-                    <th className="px-6 py-3.5">Event Title</th>
-                    <th className="px-6 py-3.5">Status</th>
-                    <th className="px-6 py-3.5">Registered / Capacity</th>
-                    <th className="px-6 py-3.5">Checked In / Reg</th>
-                    <th className="px-6 py-3.5 text-right">Quick Actions</th>
+                    <th className="px-6 py-3">Event</th>
+                    <th className="px-6 py-3">Status</th>
+                    <th className="px-6 py-3">Registered</th>
+                    <th className="px-6 py-3">Checked in</th>
+                    <th className="px-6 py-3 text-right" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {events.slice(0, 8).map((event) => {
-                    const capacity = Number(event.capacity) || 0
-                    const regCount =
-                      event._count?.registrations ??
-                      event.registeredCount ??
-                      event.attendeesCount ??
-                      (Array.isArray(event.registrations) ? event.registrations.length : 0)
-                    const checkCount =
-                      event.checkedInCount ??
-                      event._count?.checkIns ??
-                      0
-
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {filteredEvents.map((event) => {
                     const fillRate =
-                      capacity > 0 ? Math.round((regCount / capacity) * 100) : 0
-                    const checkinRate =
-                      regCount > 0 ? Math.round((checkCount / regCount) * 100) : 0
+                      event.capacity > 0
+                        ? Math.round((event.confirmed / event.capacity) * 100)
+                        : 0
+                    const isFull = event.capacity > 0 && event.confirmed >= event.capacity
+                    const isDraft = (event.status || '').toLowerCase() === 'draft'
 
                     return (
-                      <tr key={event.id} className="hover:bg-gray-50/80 transition-colors">
-                        <td className="px-6 py-4">
-                          <div className="font-semibold text-gray-900 line-clamp-1">
+                      <tr
+                        key={event.id}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                      >
+                        <td className="px-6 py-4 max-w-xs">
+                          <div className="font-semibold text-slate-900 dark:text-white leading-snug">
                             {event.title}
                           </div>
-                          <div className="text-xs text-gray-400 mt-0.5">
-                            {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy · h:mm a')}
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            {formatManila(event.startsAt || event.startDate, 'MMM d, yyyy, h:mm a')}
                           </div>
                         </td>
 
-                        <td className="px-6 py-4">
+                        <td className="px-6 py-4 whitespace-nowrap">
                           {getStatusBadge(event.status)}
                         </td>
 
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-gray-900">
-                              {regCount} / {capacity || '∞'}
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="flex items-center gap-2 tabular-nums">
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {event.confirmed}
                             </span>
-                            {capacity > 0 && (
-                              <span className="text-[11px] text-gray-400">
-                                ({fillRate}%)
+                            <span className="text-slate-400 dark:text-slate-500">
+                              / {event.capacity || '∞'}
+                            </span>
+                            {isFull && (
+                              <span className="text-xs font-semibold text-primary-600 dark:text-primary-400">
+                                Full
                               </span>
                             )}
                           </div>
-                          {capacity > 0 && (
-                            <div className="w-24 bg-gray-100 h-1.5 rounded-full mt-1.5 overflow-hidden">
+                          {event.capacity > 0 && (
+                            <div className="w-32 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
                               <div
-                                className={clsx(
-                                  'h-full rounded-full',
-                                  fillRate >= 90
-                                    ? 'bg-red-500'
-                                    : fillRate >= 60
-                                    ? 'bg-amber-500'
-                                    : 'bg-primary-600'
-                                )}
+                                className="h-full bg-primary-600 rounded-full transition-all duration-300"
                                 style={{ width: `${Math.min(100, fillRate)}%` }}
                               />
                             </div>
                           )}
                         </td>
 
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-gray-900">
-                              {checkCount} / {regCount}
-                            </span>
-                            {regCount > 0 && (
-                              <span className="text-[11px] text-green-600 font-semibold">
-                                ({checkinRate}%)
-                              </span>
-                            )}
-                          </div>
-                          {regCount > 0 && (
-                            <div className="w-24 bg-gray-100 h-1.5 rounded-full mt-1.5 overflow-hidden">
-                              <div
-                                className="h-full bg-green-500 rounded-full"
-                                style={{ width: `${Math.min(100, checkinRate)}%` }}
-                              />
-                            </div>
-                          )}
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                            {event.checkedIn}
+                          </span>
                         </td>
 
-                        <td className="px-6 py-4 text-right">
+                        <td className="px-6 py-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-2">
                             <Button
                               variant="secondary"
                               size="sm"
-                              onClick={() =>
-                                navigate(`/staff/events/${event.id}/attendees`)
-                              }
-                              icon={UserCheck}
+                              onClick={() => navigate(`/staff/events/${event.id}/attendees`)}
                             >
                               Attendees
                             </Button>
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() =>
-                                navigate(`/staff/events/${event.id}/checkin`)
-                              }
-                              icon={QrCode}
-                            >
-                              Check In
-                            </Button>
+                            {isDraft ? (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                isLoading={publishingId === event.id}
+                                onClick={() => publishMutation.mutate(event.id)}
+                                className="min-w-[92px] justify-center"
+                              >
+                                Publish
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => navigate(`/staff/events/${event.id}/checkin`)}
+                                className="min-w-[92px] justify-center"
+                              >
+                                Check in
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>

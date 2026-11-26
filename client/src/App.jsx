@@ -20,6 +20,7 @@ const AttendeeList = lazy(() => import('./pages/staff/AttendeeList'))
 const CheckIn = lazy(() => import('./pages/staff/CheckIn'))
 const AuditLogs = lazy(() => import('./pages/staff/AuditLogs'))
 const StaffTeam = lazy(() => import('./pages/staff/StaffTeam'))
+const Help = lazy(() => import('./pages/staff/Help'))
 const AcceptInvite = lazy(() => import('./pages/staff/AcceptInvite'))
 
 const PageFallback = () => (
@@ -112,6 +113,14 @@ function App() {
         element={
           <ProtectedRoute>
             <StaffTeam />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/staff/help"
+        element={
+          <ProtectedRoute>
+            <Help />
           </ProtectedRoute>
         }
       />
