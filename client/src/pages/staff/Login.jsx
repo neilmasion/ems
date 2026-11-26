@@ -217,7 +217,7 @@ export const Login = () => {
                   type="text"
                   autoComplete="username"
                   required
-                  placeholder="admin / staff username"
+                  placeholder="Your username or email"
                   value={username}
                   onChange={(e) => {
                     setUsername(e.target.value)

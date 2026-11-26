@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import { getStaffTeam, inviteStaffMember, revokeStaffInvite, deleteStaffUser } from '../../lib/api'
 import { formatManila } from '../../lib/date'
 import PageShell from '../../components/layout/PageShell'
+import { TableRowsSkeleton } from '../../components/ui/Skeleton'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
 import Modal from '../../components/ui/Modal'
@@ -156,10 +157,8 @@ export const StaffTeam = () => {
             </h3>
 
             {isLoading ? (
-              <div className="space-y-2.5 mt-4">
-                {[...Array(2)].map((_, i) => (
-                  <div key={i} className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
-                ))}
+              <div className="mt-2">
+                <TableRowsSkeleton rows={2} />
               </div>
             ) : isError ? (
               <p className="text-sm text-red-600 mt-4">Unable to load invitations.</p>
@@ -229,10 +228,8 @@ export const StaffTeam = () => {
           </div>
 
           {isLoading ? (
-            <div className="p-6 space-y-3">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
-              ))}
+            <div className="px-6 py-2">
+              <TableRowsSkeleton rows={3} />
             </div>
           ) : users.length === 0 ? (
             <div className="px-6 py-10 text-center">

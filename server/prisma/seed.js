@@ -88,7 +88,7 @@ async function main() {
       endsAt: new Date('2026-11-10T17:00:00+08:00'),
       capacity: 80,
       status: 'published',
-      imageUrl: '/images/cebu-dev-meetup.webp',
+      imageUrl: '/images/cebu-cloud-devops.jpg',
       description: 'Full-day conference on Kubernetes, CI/CD pipelines, and cloud-native architecture.'
     }
   ];

@@ -164,6 +164,34 @@ export const Register = () => {
         </Link>
 
         {/* Two-column fit-to-screen layout */}
+        {isEventLoading ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start animate-pulse">
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs">
+              <div className="h-36 w-full bg-slate-200/75" />
+              <div className="p-5 space-y-3">
+                <div className="h-3 w-28 bg-slate-200/75 rounded" />
+                <div className="h-6 w-3/4 bg-slate-200/75 rounded" />
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="h-3.5 w-44 bg-slate-200/75 rounded" />
+                  <div className="h-3.5 w-52 bg-slate-200/75 rounded" />
+                </div>
+                <div className="pt-3 border-t border-slate-100 space-y-1.5">
+                  <div className="h-3 w-full bg-slate-200/75 rounded" />
+                  <div className="h-3 w-5/6 bg-slate-200/75 rounded" />
+                </div>
+              </div>
+            </div>
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <div className="h-3.5 w-24 bg-slate-200/75 rounded" />
+                  <div className="h-11 w-full bg-slate-200/75 rounded-xl" />
+                </div>
+              ))}
+              <div className="h-11 w-full bg-slate-200/75 rounded-xl mt-2" />
+            </div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Column: Event Summary */}
           <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs">
@@ -283,6 +311,7 @@ export const Register = () => {
             </p>
           </form>
         </div>
+        )}
       </div>
     </AttendeeLayout>
   )

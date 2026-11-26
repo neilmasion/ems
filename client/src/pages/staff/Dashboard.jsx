@@ -11,6 +11,7 @@ import {
 import { getDashboard, getStaffEvents, updateEventStatus } from '../../lib/api'
 import { formatManila } from '../../lib/date'
 import PageShell from '../../components/layout/PageShell'
+import { Skeleton, TableRowsSkeleton } from '../../components/ui/Skeleton'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import clsx from 'clsx'
@@ -199,8 +200,21 @@ export const Dashboard = () => {
       <div className="space-y-5">
         {/* Next Event Hero Card */}
         {isDashboardLoading ? (
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
-            <div className="h-24 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-3 flex-1 max-w-sm">
+              <Skeleton className="h-3.5 w-20" />
+              <Skeleton className="h-7 w-64 max-w-full" />
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-4 w-56" />
+            </div>
+            <div className="flex-1 max-w-sm space-y-2.5">
+              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-2 w-full rounded-full" />
+            </div>
+            <div className="flex gap-2">
+              <Skeleton className="h-9 w-28 rounded-xl" />
+              <Skeleton className="h-9 w-24 rounded-xl" />
+            </div>
           </div>
         ) : nextEvent ? (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -357,10 +371,8 @@ export const Dashboard = () => {
           </div>
 
           {isDashboardLoading ? (
-            <div className="p-6 space-y-3">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
-              ))}
+            <div className="px-6 py-2">
+              <TableRowsSkeleton rows={4} />
             </div>
           ) : filteredEvents.length === 0 ? (
             <div className="text-center py-12 px-4">

@@ -506,7 +506,7 @@ router.post('/events/:id/checkin', checkInLimiter, async (req, res, next) => {
       const reg = await tx.registration.findFirst({
         where: {
           eventId,
-          ticketCode: ticketCode.trim()
+          ticketCode: { equals: ticketCode.trim(), mode: 'insensitive' }
         },
         include: {
           checkedInByUser: {
@@ -515,8 +515,29 @@ router.post('/events/:id/checkin', checkInLimiter, async (req, res, next) => {
         }
       });
 
-      // Result 1: invalid_ticket (red)
+      // Result 1: invalid_ticket / wrong_event (red)
       if (!reg) {
+        const otherEventReg = await tx.registration.findFirst({
+          where: {
+            ticketCode: { equals: ticketCode.trim(), mode: 'insensitive' }
+          },
+          include: {
+            event: {
+              select: { id: true, title: true }
+            }
+          }
+        });
+
+        if (otherEventReg) {
+          return {
+            result: 'wrong_event',
+            color: 'red',
+            message: `This ticket belongs to "${otherEventReg.event.title}", not the currently selected event.`,
+            ticketEventId: otherEventReg.event.id,
+            ticketEventTitle: otherEventReg.event.title
+          };
+        }
+
         return {
           result: 'invalid_ticket',
           color: 'red',
@@ -625,6 +646,7 @@ router.post('/events/:id/checkin', checkInLimiter, async (req, res, next) => {
       already_checked_in: 200,
       on_waitlist: 200,
       cancelled: 200,
+      wrong_event: 404,
       invalid_ticket: 404
     };
 

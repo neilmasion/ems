@@ -9,6 +9,7 @@ import {
 import { getAuditLogs } from '../../lib/api'
 import { formatManila } from '../../lib/date'
 import PageShell from '../../components/layout/PageShell'
+import { TableRowsSkeleton } from '../../components/ui/Skeleton'
 import Button from '../../components/ui/Button'
 import clsx from 'clsx'
 
@@ -260,10 +261,8 @@ export const AuditLogs = () => {
         {/* Audit Log Table Card */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
           {isLoading || isRefetching ? (
-            <div className="p-6 space-y-3">
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
-              ))}
+            <div className="px-6 py-2">
+              <TableRowsSkeleton rows={6} />
             </div>
           ) : filteredLogs.length === 0 ? (
             <div className="text-center py-16 px-4">

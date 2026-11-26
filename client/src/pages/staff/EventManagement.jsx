@@ -21,6 +21,7 @@ import {
 } from '../../lib/api'
 import { formatManila } from '../../lib/date'
 import PageShell from '../../components/layout/PageShell'
+import { TableRowsSkeleton } from '../../components/ui/Skeleton'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
 import Modal from '../../components/ui/Modal'
@@ -345,10 +346,8 @@ export const EventManagement = () => {
         {/* Events Table */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
           {isLoading ? (
-            <div className="p-6 space-y-3">
-              {[...Array(4)].map((_, i) => (
-                <div key={i} className="h-14 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
-              ))}
+            <div className="px-6 py-2">
+              <TableRowsSkeleton rows={5} />
             </div>
           ) : filteredEvents.length === 0 ? (
             <div className="text-center py-16 px-4">

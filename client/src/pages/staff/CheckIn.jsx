@@ -241,6 +241,19 @@ export const CheckIn = () => {
             Notice: 'Duplicate check-in attempt'
           }
         })
+      } else if (data?.result === 'wrong_event' && data?.ticketEventTitle) {
+        setCheckInResult({
+          type: 'warning',
+          title: 'Wrong Event Selected',
+          message: `Ticket "${code}" belongs to "${data.ticketEventTitle}".`,
+          subtext: 'Switch to that event to check in this attendee.',
+          ticketEventId: data.ticketEventId,
+          ticketEventTitle: data.ticketEventTitle,
+          details: {
+            'Ticket Code': code,
+            'Ticket Event': data.ticketEventTitle
+          }
+        })
       } else if (
         status === 404 ||
         errorMsg.toLowerCase().includes('invalid') ||
@@ -525,10 +538,26 @@ export const CheckIn = () => {
                 subtext={checkInResult.subtext}
                 details={checkInResult.details}
               />
-              <div className="text-center mt-2">
+              <div className="flex items-center justify-center gap-4 mt-2">
+                {checkInResult.ticketEventId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedEventId(checkInResult.ticketEventId)
+                      setCheckInResult(null)
+                      scanLockRef.current = false
+                    }}
+                    className="text-xs font-semibold text-primary-600 hover:text-primary-700 dark:text-primary-400 underline cursor-pointer"
+                  >
+                    Switch to {checkInResult.ticketEventTitle}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setCheckInResult(null)}
+                  onClick={() => {
+                    setCheckInResult(null)
+                    scanLockRef.current = false
+                  }}
                   className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 underline cursor-pointer"
                 >
                   Dismiss alert
@@ -545,27 +574,37 @@ export const CheckIn = () => {
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Checked in
             </p>
-            <div className="flex items-baseline gap-1.5 mt-1.5 tabular-nums">
-              <span className="text-3xl font-bold text-slate-900 dark:text-white">
-                {checkedInCount}
-              </span>
-              <span className="text-sm text-slate-500 dark:text-slate-400">
-                of {capacityTotal}
-              </span>
-            </div>
-            <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-3">
-              <div
-                className="h-full bg-primary-600 rounded-full transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2.5 tabular-nums">
-              {capacityTotal === 0
-                ? 'No attendees registered yet'
-                : remainingCount === 0
-                ? 'All attendees have arrived'
-                : `${remainingCount} ${remainingCount === 1 ? 'attendee' : 'attendees'} still to arrive`}
-            </p>
+            {isEventsLoading ? (
+              <div className="animate-pulse space-y-3 mt-2">
+                <div className="h-9 w-24 bg-slate-200/75 dark:bg-slate-800 rounded-lg" />
+                <div className="w-full h-1.5 bg-slate-200/75 dark:bg-slate-800 rounded-full" />
+                <div className="h-3.5 w-40 bg-slate-200/75 dark:bg-slate-800 rounded" />
+              </div>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-1.5 mt-1.5 tabular-nums">
+                  <span className="text-3xl font-bold text-slate-900 dark:text-white">
+                    {checkedInCount}
+                  </span>
+                  <span className="text-sm text-slate-500 dark:text-slate-400">
+                    of {capacityTotal}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-3">
+                  <div
+                    className="h-full bg-primary-600 rounded-full transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2.5 tabular-nums">
+                  {capacityTotal === 0
+                    ? 'No attendees registered yet'
+                    : remainingCount === 0
+                    ? 'All attendees have arrived'
+                    : `${remainingCount} ${remainingCount === 1 ? 'attendee' : 'attendees'} still to arrive`}
+                </p>
+              </>
+            )}
           </div>
 
           {/* Recent Check-ins Card */}

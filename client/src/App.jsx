@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
+import { PageSkeleton } from './components/ui/Skeleton'
 
 // Eagerly loaded primary entry routes
 import Welcome from './pages/attendee/Welcome'
@@ -25,11 +26,7 @@ const Help = lazy(() => import('./pages/staff/Help'))
 const AcceptInvite = lazy(() => import('./pages/staff/AcceptInvite'))
 const ResetPassword = lazy(() => import('./pages/staff/ResetPassword'))
 
-const PageFallback = () => (
-  <div className="min-h-screen bg-[#f4f7fe] dark:bg-[#181818] flex items-center justify-center">
-    <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
-  </div>
-)
+const PageFallback = () => <PageSkeleton />
 
 function App() {
   const location = useLocation()
