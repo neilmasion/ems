@@ -3,8 +3,8 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { Loader2 } from 'lucide-react'
 
-export const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated, loading } = useAuth()
+export const ProtectedRoute = ({ children, requiredRole }) => {
+  const { isAuthenticated, user, loading } = useAuth()
   const location = useLocation()
 
   if (loading) {
@@ -18,6 +18,10 @@ export const ProtectedRoute = ({ children }) => {
 
   if (!isAuthenticated) {
     return <Navigate to="/staff/login" state={{ from: location }} replace />
+  }
+
+  if (requiredRole && user?.role !== requiredRole) {
+    return <Navigate to="/staff/checkin" replace />
   }
 
   return children

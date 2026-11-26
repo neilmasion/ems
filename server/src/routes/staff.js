@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
+import rateLimit from 'express-rate-limit';
 import { prisma } from '../prisma.js';
 import { authenticateToken, authorizeRole } from '../middleware/auth.js';
 import { sendPromotionEmail, sendStaffInviteEmail } from '../services/emailService.js';
@@ -10,6 +11,15 @@ const router = Router();
 
 // ALL staff routes require authentication
 router.use(authenticateToken);
+
+// Rate limiter for check-in endpoint to prevent automated code guessing
+const checkInLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 40,
+  message: { error: 'Too many check-in attempts. Please wait a moment and try again.' },
+  standardHeaders: true,
+  legacyHeaders: false
+});
 
 /**
  * CSV Field escaping helper.
@@ -486,7 +496,7 @@ router.get('/events/:id/registrations/csv', async (req, res, next) => {
  *  - invalid_ticket (red)
  * Uses Prisma transaction with race condition safety (UPDATE WHERE checked_in_at IS NULL).
  */
-router.post('/events/:id/checkin', async (req, res, next) => {
+router.post('/events/:id/checkin', checkInLimiter, async (req, res, next) => {
   try {
     const eventId = req.params.id;
     const { ticketCode } = checkInSchema.parse(req.body);
@@ -546,10 +556,11 @@ router.post('/events/:id/checkin', async (req, res, next) => {
         };
       }
 
-      // Race condition safe check-in: atomically update where checkedInAt is still NULL
+      // Race condition safe check-in: atomically update where confirmed and checkedInAt is still NULL
       const updateCount = await tx.registration.updateMany({
         where: {
           id: reg.id,
+          status: 'confirmed',
           checkedInAt: null
         },
         data: {
@@ -915,9 +926,9 @@ router.get('/dashboard', async (req, res, next) => {
 
 /**
  * GET /api/staff/audit-logs
- * Returns audit logs with staff user details, ordered by createdAt desc.
+ * Organizer only: Returns audit logs with staff user details, ordered by createdAt desc.
  */
-router.get('/audit-logs', async (req, res, next) => {
+router.get('/audit-logs', authorizeRole('organizer'), async (req, res, next) => {
   try {
     const limit = parseInt(req.query.limit || '100', 10);
     const logs = await prisma.auditLog.findMany({

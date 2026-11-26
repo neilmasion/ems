@@ -244,7 +244,46 @@ export const StaffTeam = () => {
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Card List */}
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {users.map((member) => {
+                  const isSelf = member.id === user?.id
+                  const roleLabel = member.role === 'organizer' ? 'Admin' : 'Door Staff'
+
+                  return (
+                    <div key={member.id} className="p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                            {member.name}
+                          </span>
+                          {isSelf && <Badge variant="success">You</Badge>}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {member.email || `@${member.username}`}
+                        </div>
+                        <div className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-1">
+                          {roleLabel}
+                        </div>
+                      </div>
+                      {!isSelf && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setMemberToRemove(member)}
+                          className="shrink-0"
+                        >
+                          Remove access
+                        </Button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
                 <thead className="text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
                   <tr>
@@ -298,6 +337,7 @@ export const StaffTeam = () => {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       </div>

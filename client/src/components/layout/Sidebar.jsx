@@ -23,29 +23,35 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
     navigate('/staff/login')
   }
 
+  const isOrganizer = user?.role === 'organizer'
+
   const navItems = [
-    {
-      name: 'Dashboard',
-      to: '/staff/dashboard',
-      icon: LayoutDashboard
-    },
-    {
-      name: 'Events',
-      to: '/staff/events',
-      icon: Calendar
-    },
+    ...(isOrganizer
+      ? [
+          {
+            name: 'Dashboard',
+            to: '/staff/dashboard',
+            icon: LayoutDashboard
+          },
+          {
+            name: 'Events',
+            to: '/staff/events',
+            icon: Calendar
+          }
+        ]
+      : []),
     {
       name: 'Check-in',
       to: '/staff/checkin',
       icon: QrCode
     },
-    {
-      name: 'Audit Logs',
-      to: '/staff/audit-logs',
-      icon: ClipboardList
-    },
-    ...(user?.role === 'organizer'
+    ...(isOrganizer
       ? [
+          {
+            name: 'Audit Logs',
+            to: '/staff/audit-logs',
+            icon: ClipboardList
+          },
           {
             name: 'Staff Team',
             to: '/staff/team',

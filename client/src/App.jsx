@@ -67,7 +67,7 @@ function App() {
       <Route
         path="/staff/dashboard"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute requiredRole="organizer">
             <Dashboard />
           </ProtectedRoute>
         }
@@ -75,7 +75,7 @@ function App() {
       <Route
         path="/staff/events"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute requiredRole="organizer">
             <EventManagement />
           </ProtectedRoute>
         }
@@ -107,7 +107,7 @@ function App() {
       <Route
         path="/staff/audit-logs"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute requiredRole="organizer">
             <AuditLogs />
           </ProtectedRoute>
         }
@@ -115,7 +115,7 @@ function App() {
       <Route
         path="/staff/team"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute requiredRole="organizer">
             <StaffTeam />
           </ProtectedRoute>
         }

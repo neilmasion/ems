@@ -32,6 +32,7 @@ export const CheckIn = () => {
 
   const autoClearTimerRef = useRef(null)
   const qrScannerRef = useRef(null)
+  const scanLockRef = useRef(false)
 
   // Fetch events list for selector
   const { data: eventsData, isLoading: isEventsLoading } = useQuery({
@@ -59,14 +60,16 @@ export const CheckIn = () => {
     }
   }, [paramEventId])
 
-  // Clear result timer helper
-  const scheduleAutoClear = () => {
+  // Clear result timer helper (~2 seconds for camera scan loop, 4s for manual entry)
+  const scheduleAutoClear = (isCameraScan = false) => {
     if (autoClearTimerRef.current) {
       clearTimeout(autoClearTimerRef.current)
     }
+    const durationMs = isCameraScan ? 2000 : 4000
     autoClearTimerRef.current = setTimeout(() => {
       setCheckInResult(null)
-    }, 5000)
+      scanLockRef.current = false
+    }, durationMs)
   }
 
   // Play audio beep feedback
@@ -99,20 +102,22 @@ export const CheckIn = () => {
   }
 
   // Handle process check-in
-  const processCheckIn = async (codeToVerify) => {
+  const processCheckIn = async (codeToVerify, isCameraScan = false) => {
     const code = codeToVerify?.trim().toUpperCase()
     if (!code) {
       toast.error('Please enter a ticket code.')
+      scanLockRef.current = false
       return
     }
 
     if (!selectedEventId) {
       toast.error('Please select an event first.')
+      scanLockRef.current = false
       return
     }
 
     setIsSubmitting(true)
-    scheduleAutoClear()
+    scheduleAutoClear(isCameraScan)
 
     try {
       const response = await checkIn(selectedEventId, code)
@@ -265,6 +270,14 @@ export const CheckIn = () => {
             Status: 'Waitlisted'
           }
         })
+      } else if (status === 429) {
+        setCheckInResult({
+          type: 'warning',
+          title: 'Too Many Attempts',
+          message: errorMsg || 'Too many check-in requests. Please wait a moment.',
+          subtext: 'Rate limiting is active to prevent brute-force guesses.',
+          details: { 'Ticket Code': code }
+        })
       } else {
         setCheckInResult({
           type: 'error',
@@ -304,7 +317,9 @@ export const CheckIn = () => {
               { facingMode: 'environment' },
               config,
               (decodedText) => {
-                processCheckIn(decodedText)
+                if (scanLockRef.current) return
+                scanLockRef.current = true
+                processCheckIn(decodedText, true)
               },
               () => {}
             )
@@ -322,6 +337,7 @@ export const CheckIn = () => {
 
       return () => {
         clearTimeout(timer)
+        scanLockRef.current = false
         if (html5QrCode && html5QrCode.isScanning) {
           html5QrCode.stop().catch(() => {}).finally(() => {
             html5QrCode.clear()
@@ -329,6 +345,7 @@ export const CheckIn = () => {
         }
       }
     } else {
+      scanLockRef.current = false
       if (qrScannerRef.current && qrScannerRef.current.isScanning) {
         qrScannerRef.current.stop().catch(() => {}).finally(() => {
           qrScannerRef.current.clear()

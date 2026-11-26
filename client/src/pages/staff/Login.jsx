@@ -8,7 +8,7 @@ import toast from 'react-hot-toast'
 export const Login = () => {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, isAuthenticated } = useAuth()
+  const { login, isAuthenticated, user } = useAuth()
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -23,11 +23,10 @@ export const Login = () => {
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/staff/dashboard', { replace: true })
+      const target = user?.role === 'organizer' ? '/staff/dashboard' : '/staff/checkin'
+      navigate(target, { replace: true })
     }
-  }, [isAuthenticated, navigate])
-
-  const from = location.state?.from?.pathname || '/staff/dashboard'
+  }, [isAuthenticated, user, navigate])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -41,7 +40,10 @@ export const Login = () => {
     setIsLoading(true)
 
     try {
-      await login({ username: username.trim(), password })
+      const data = await login({ username: username.trim(), password })
+      const role = data?.user?.role || data?.data?.user?.role
+      const defaultPath = role === 'organizer' ? '/staff/dashboard' : '/staff/checkin'
+      const from = location.state?.from?.pathname || defaultPath
       toast.success('Signed in successfully!')
       navigate(from, { replace: true })
     } catch (err) {
