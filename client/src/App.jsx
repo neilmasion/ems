@@ -11,6 +11,7 @@ const EventDetails = lazy(() => import('./pages/attendee/EventDetails'))
 const Register = lazy(() => import('./pages/attendee/Register'))
 const Ticket = lazy(() => import('./pages/attendee/Ticket'))
 const LookupTicket = lazy(() => import('./pages/attendee/LookupTicket'))
+const AttendeeHelp = lazy(() => import('./pages/attendee/AttendeeHelp'))
 const Legal = lazy(() => import('./pages/attendee/Legal'))
 
 const Login = lazy(() => import('./pages/staff/Login'))
@@ -22,6 +23,7 @@ const AuditLogs = lazy(() => import('./pages/staff/AuditLogs'))
 const StaffTeam = lazy(() => import('./pages/staff/StaffTeam'))
 const Help = lazy(() => import('./pages/staff/Help'))
 const AcceptInvite = lazy(() => import('./pages/staff/AcceptInvite'))
+const ResetPassword = lazy(() => import('./pages/staff/ResetPassword'))
 
 const PageFallback = () => (
   <div className="min-h-screen bg-[#f4f7fe] dark:bg-[#181818] flex items-center justify-center">
@@ -44,12 +46,14 @@ function App() {
         <Route path="/events/:id/register" element={<Register />} />
         <Route path="/ticket/:code" element={<Ticket />} />
         <Route path="/lookup" element={<LookupTicket />} />
+        <Route path="/help" element={<AttendeeHelp />} />
         <Route path="/privacy" element={<Legal type="privacy" />} />
         <Route path="/terms" element={<Legal type="terms" />} />
 
       {/* Staff Public Routes */}
       <Route path="/staff/login" element={<Login />} />
       <Route path="/staff/accept-invite" element={<AcceptInvite />} />
+      <Route path="/staff/reset-password" element={<ResetPassword />} />
 
       {/* Staff Protected Routes */}
       <Route

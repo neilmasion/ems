@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../prisma.js';
 import { authenticateToken } from '../middleware/auth.js';
+import { sendPasswordResetEmail } from '../services/emailService.js';
 
 const router = Router();
 
@@ -236,6 +238,89 @@ router.post('/accept-invite', async (req, res, next) => {
       message: 'Staff account created successfully! You can now sign in.',
       user: createdUser
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string({ required_error: 'Email is required' }).trim().toLowerCase().email('Please enter a valid email address')
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string({ required_error: 'Reset token is required' }).trim().min(1),
+  password: z.string({ required_error: 'Password is required' }).min(8, 'Password must be at least 8 characters')
+});
+
+/**
+ * POST /api/auth/forgot-password
+ * Sends a single-use password reset link if a staff account with the given email exists.
+ */
+router.post('/forgot-password', async (req, res, next) => {
+  try {
+    const { email } = forgotPasswordSchema.parse(req.body);
+    const genericMessage = 'If an account with that email exists, a password reset link has been sent.';
+
+    const user = await prisma.staffUser.findUnique({
+      where: { email }
+    });
+
+    if (!user) {
+      return res.json({ message: genericMessage });
+    }
+
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const resetTokenExpiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+    await prisma.staffUser.update({
+      where: { id: user.id },
+      data: { resetToken, resetTokenExpiresAt }
+    });
+
+    const clientOrigin = process.env.CLIENT_URL || req.headers.origin || 'http://localhost:5173';
+    const resetUrl = `${clientOrigin.replace(/\/$/, '')}/staff/reset-password?token=${resetToken}`;
+
+    await sendPasswordResetEmail({
+      email: user.email,
+      name: user.name || user.username,
+      resetUrl,
+      expiresAt: resetTokenExpiresAt
+    });
+
+    return res.json({ message: genericMessage });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/auth/reset-password
+ * Resets a staff user's password using a valid, unexpired reset token.
+ */
+router.post('/reset-password', async (req, res, next) => {
+  try {
+    const { token, password } = resetPasswordSchema.parse(req.body);
+
+    const user = await prisma.staffUser.findUnique({
+      where: { resetToken: token }
+    });
+
+    if (!user || !user.resetTokenExpiresAt || new Date(user.resetTokenExpiresAt) <= new Date()) {
+      return res.status(400).json({ error: 'This reset link is invalid or has expired.' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    await prisma.staffUser.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        resetToken: null,
+        resetTokenExpiresAt: null
+      }
+    });
+
+    return res.json({ message: 'Password updated! You can now sign in with your new password.' });
   } catch (error) {
     next(error);
   }

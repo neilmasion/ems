@@ -46,7 +46,7 @@ async function sendViaGmailWebhook({ to, subject, html, text, qrBase64, qrFilena
  */
 async function sendViaResend({ to, subject, html, text, attachments = [] }) {
   const apiKey = process.env.RESEND_API_KEY;
-  const fromAddress = process.env.MAIL_FROM || 'Event Management System <onboarding@resend.dev>';
+  const fromAddress = process.env.MAIL_FROM || 'convene <onboarding@resend.dev>';
 
   const body = {
     from: fromAddress,
@@ -295,7 +295,7 @@ export async function sendRegistrationEmail(attendee, event, ticketCode, qrDataU
     // 3. Fallback to nodemailer (local dev / SMTP)
     const { transporter, fromAddress } = await createTransporter();
     const mailOptions = {
-      from: `"Event Management System" <${fromAddress}>`,
+      from: `"convene" <${fromAddress}>`,
       to: `"${attendee.fullName}" <${attendee.email}>`,
       subject,
       text,
@@ -448,7 +448,7 @@ export async function sendPromotionEmail(attendee, event, ticketCode) {
     }
 
     const mailOptions = {
-      from: `"Event Management System" <${fromAddress}>`,
+      from: `"convene" <${fromAddress}>`,
       to: `"${attendee.fullName}" <${attendee.email}>`,
       subject,
       text,
@@ -584,6 +584,104 @@ export async function sendStaffInviteEmail({ email, role, inviterName, inviteUrl
     return { sent: true, previewUrl };
   } catch (error) {
     console.error(`[Email] Failed to send staff invite to ${email}:`, error.message);
+    return { sent: false };
+  }
+}
+
+/**
+ * Sends a staff password reset email with a single-use reset link.
+ * @returns {Promise<{ sent: boolean, previewUrl?: string }>}
+ */
+export async function sendPasswordResetEmail({ email, name, resetUrl, expiresAt }) {
+  try {
+    const expiresLabel = new Date(expiresAt).toLocaleString('en-US', {
+      timeZone: 'Asia/Manila',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    });
+    const safeName = escapeHtml(name || 'there');
+    const safeUrl = escapeHtml(resetUrl);
+
+    const subject = 'Reset your Convene Staff Portal password';
+    const text =
+      `Hi ${name || 'there'},\n\n` +
+      `We received a request to reset your Convene Staff Portal password.\n\n` +
+      `Reset your password here:\n${resetUrl}\n\n` +
+      `This link expires on ${expiresLabel} (UTC+8) and works once.\n\n` +
+      `If you didn't request this, you can ignore this email.`;
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="utf-8" /></head>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; background-color: #f4f7fe; margin: 0; padding: 32px 16px;">
+        <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; padding: 36px 32px;">
+          <div style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: #1d4ed8; margin-bottom: 24px;">
+            convene
+          </div>
+
+          <h1 style="margin: 0 0 10px; font-size: 22px; font-weight: 700; line-height: 1.3; color: #0f172a;">
+            Reset your password
+          </h1>
+
+          <p style="margin: 0 0 24px; font-size: 14px; line-height: 1.6; color: #475569;">
+            Hi ${safeName}, we received a request to reset your Staff Portal password. Click the button below to choose a new one.
+          </p>
+
+          <div style="margin-bottom: 12px;">
+            <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 10px;">
+              Reset password
+            </a>
+          </div>
+
+          <p style="margin: 0 0 24px; font-size: 12px; color: #64748b;">
+            This link expires on ${escapeHtml(expiresLabel)} (UTC+8) and works once.
+          </p>
+
+          <div style="border-top: 1px solid #e2e8f0; padding-top: 20px;">
+            <p style="margin: 0 0 8px; font-size: 12px; color: #64748b;">
+              Button not working? Paste this link into your browser:
+            </p>
+            <p style="margin: 0 0 18px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.5; word-break: break-all;">
+              <a href="${safeUrl}" style="color: #2563eb; text-decoration: none;">${safeUrl}</a>
+            </p>
+            <p style="margin: 0; font-size: 12px; color: #64748b;">
+              Not expecting this? You can ignore this email and your password will stay the same.
+            </p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    if (process.env.GMAIL_WEBHOOK_URL) {
+      await sendViaGmailWebhook({ to: email, subject, html, text });
+      return { sent: true };
+    }
+
+    if (process.env.RESEND_API_KEY) {
+      await sendViaResend({ to: email, subject, html, text });
+      return { sent: true };
+    }
+
+    const { transporter, fromAddress } = await createTransporter();
+    const info = await transporter.sendMail({
+      from: `"convene Staff Portal" <${fromAddress}>`,
+      to: email,
+      subject,
+      text,
+      html
+    });
+    const previewUrl = nodemailer.getTestMessageUrl(info) || undefined;
+    if (previewUrl) {
+      console.log(`[Email] Password reset preview URL: ${previewUrl}`);
+    }
+    return { sent: true, previewUrl };
+  } catch (error) {
+    console.error(`[Email] Failed to send password reset to ${email}:`, error.message);
     return { sent: false };
   }
 }

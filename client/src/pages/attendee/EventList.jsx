@@ -80,7 +80,11 @@ export const EventList = () => {
       }
 
       return true
-    })
+    }).sort(
+      (a, b) =>
+        new Date(b.startsAt || b.startDate || 0) -
+        new Date(a.startsAt || a.startDate || 0)
+    )
   }, [events, debouncedSearch, selectedLocation, selectedFilter])
 
   // Helper to compute event capacity & spots left
