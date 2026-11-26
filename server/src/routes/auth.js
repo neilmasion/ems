@@ -22,8 +22,14 @@ router.post('/login', async (req, res, next) => {
   try {
     const { username, password } = loginSchema.parse(req.body);
 
-    const user = await prisma.staffUser.findUnique({
-      where: { username }
+    const identifier = username.trim();
+    const user = await prisma.staffUser.findFirst({
+      where: {
+        OR: [
+          { username: identifier },
+          { email: identifier.toLowerCase() }
+        ]
+      }
     });
 
     if (!user) {
