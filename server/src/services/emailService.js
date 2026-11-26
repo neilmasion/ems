@@ -477,48 +477,81 @@ export async function sendPromotionEmail(attendee, event, ticketCode) {
  */
 export async function sendStaffInviteEmail({ email, role, inviterName, inviteUrl, expiresAt }) {
   try {
-    const roleLabel = role === 'organizer' ? 'Organizer (Admin)' : 'Door Staff';
-    const expiresLabel = new Date(expiresAt).toLocaleString('en-PH', {
+    const roleLabel = role === 'organizer' ? 'Organizer' : 'Door staff';
+    const expiresLabel = new Date(expiresAt).toLocaleString('en-US', {
       timeZone: 'Asia/Manila',
-      dateStyle: 'medium',
-      timeStyle: 'short'
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
     });
     const safeInviter = escapeHtml(inviterName || 'An administrator');
     const safeRole = escapeHtml(roleLabel);
     const safeUrl = escapeHtml(inviteUrl);
 
-    const subject = 'You are invited to join convene Staff Portal';
+    const subject = `${inviterName || 'An administrator'} invited you to join Convene as ${roleLabel.toLowerCase()}`;
     const text =
-      `${inviterName || 'An administrator'} invited you to join the convene Staff Portal as ${roleLabel}.\n\n` +
-      `Accept your invitation and set up your account here:\n${inviteUrl}\n\n` +
-      `This link expires on ${expiresLabel} (Philippine Time).`;
+      `${inviterName || 'An administrator'} invited you to join Convene as ${roleLabel.toLowerCase()}.\n\n` +
+      `Set your password to activate your Staff Portal account:\n${inviteUrl}\n\n` +
+      `Role: ${roleLabel}\n` +
+      `Invited by: ${inviterName || 'An administrator'}\n` +
+      `Link expires: ${expiresLabel} (UTC+8)\n\n` +
+      `This link works once.\n\n` +
+      `Not expecting this? You can ignore this email and no account will be created.`;
 
     const html = `
       <!DOCTYPE html>
       <html>
       <head><meta charset="utf-8" /></head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1f2937; background-color: #f3f4f6; margin: 0; padding: 24px;">
-        <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.08);">
-          <div style="background: #2563eb; padding: 28px 24px; text-align: center; color: #ffffff;">
-            <h1 style="margin: 0; font-size: 22px; font-weight: 700;">convene Staff Invitation</h1>
-            <p style="margin: 6px 0 0; font-size: 14px; color: #dbeafe;">You've been invited as ${safeRole}</p>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; background-color: #f4f7fe; margin: 0; padding: 32px 16px;">
+        <div style="max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; padding: 36px 32px;">
+          <div style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: #1d4ed8; margin-bottom: 24px;">
+            convene
           </div>
-          <div style="padding: 28px 24px;">
-            <p style="margin-top: 0; font-size: 15px;">Hello,</p>
-            <p style="font-size: 15px; line-height: 1.6;">
-              <strong>${safeInviter}</strong> has invited you to join the <strong>convene</strong> Staff Portal as <strong>${safeRole}</strong>. Verify your account and set your password below to be added automatically.
+
+          <h1 style="margin: 0 0 10px; font-size: 22px; font-weight: 700; line-height: 1.3; color: #0f172a;">
+            ${safeInviter} invited you to join Convene as ${escapeHtml(roleLabel.toLowerCase())}
+          </h1>
+
+          <p style="margin: 0 0 24px; font-size: 14px; line-height: 1.6; color: #475569;">
+            Set your password to activate your Staff Portal account. You will be added to the team as soon as you finish.
+          </p>
+
+          <table role="presentation" style="width: 100%; border-collapse: collapse; border-top: 1px solid #e2e8f0; margin-bottom: 24px;">
+            <tr>
+              <td style="padding: 12px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b; width: 130px;">Role</td>
+              <td style="padding: 12px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">${safeRole}</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Invited by</td>
+              <td style="padding: 12px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">${safeInviter}</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Link expires</td>
+              <td style="padding: 12px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">${escapeHtml(expiresLabel)} (UTC+8)</td>
+            </tr>
+          </table>
+
+          <div style="margin-bottom: 12px;">
+            <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 10px;">
+              Set your password
+            </a>
+          </div>
+
+          <p style="margin: 0 0 24px; font-size: 12px; color: #64748b;">
+            This link works once.
+          </p>
+
+          <div style="border-top: 1px solid #e2e8f0; padding-top: 20px;">
+            <p style="margin: 0 0 8px; font-size: 12px; color: #64748b;">
+              Button not working? Paste this link into your browser:
             </p>
-            <div style="text-align: center; margin: 28px 0;">
-              <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 28px; border-radius: 9999px;">
-                Verify &amp; Set Password
-              </a>
-            </div>
-            <p style="font-size: 13px; color: #6b7280; word-break: break-all;">
-              Or copy and paste this link into your browser:<br />
-              <a href="${safeUrl}" style="color: #2563eb;">${safeUrl}</a>
+            <p style="margin: 0 0 18px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.5; word-break: break-all;">
+              <a href="${safeUrl}" style="color: #2563eb; text-decoration: none;">${safeUrl}</a>
             </p>
-            <p style="font-size: 12px; color: #9ca3af; margin-bottom: 0;">
-              This invitation expires on ${escapeHtml(expiresLabel)} (UTC+8).
+            <p style="margin: 0; font-size: 12px; color: #64748b;">
+              Not expecting this? You can ignore this email and no account will be created.
             </p>
           </div>
         </div>

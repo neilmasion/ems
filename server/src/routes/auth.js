@@ -112,7 +112,7 @@ router.get('/me', authenticateToken, async (req, res, next) => {
 
 const acceptInviteSchema = z.object({
   token: z.string({ required_error: 'Invite token is required' }).trim().min(1),
-  name: z.string({ required_error: 'Full name is required' }).trim().min(2, 'Name must be at least 2 characters'),
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').optional(),
   username: z.string({ required_error: 'Username is required' })
     .trim()
     .min(3, 'Username must be at least 3 characters')
@@ -208,7 +208,7 @@ router.post('/accept-invite', async (req, res, next) => {
 
       const user = await tx.staffUser.create({
         data: {
-          name,
+          name: name || username,
           username,
           email: invite.email,
           passwordHash,
