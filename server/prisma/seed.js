@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 
@@ -6,8 +7,14 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Starting database seeding...');
 
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  const doorStaffPassword = process.env.DOOR_STAFF_PASSWORD;
+  if (!adminPassword || !doorStaffPassword) {
+    throw new Error('ADMIN_PASSWORD and DOOR_STAFF_PASSWORD must be set in server/.env');
+  }
+
   // 1. Seed Staff Users
-  const adminPasswordHash = await bcrypt.hash('CebuDev2026!', 12);
+  const adminPasswordHash = await bcrypt.hash(adminPassword, 12);
   const admin = await prisma.staffUser.upsert({
     where: { username: 'admin' },
     update: {
@@ -24,7 +31,7 @@ async function main() {
   });
   console.log(`Seeded staff user: ${admin.username} (${admin.role})`);
 
-  const doorStaffPasswordHash = await bcrypt.hash('DoorStaff2026!', 12);
+  const doorStaffPasswordHash = await bcrypt.hash(doorStaffPassword, 12);
   const doorStaff = await prisma.staffUser.upsert({
     where: { username: 'doorstaff' },
     update: {
