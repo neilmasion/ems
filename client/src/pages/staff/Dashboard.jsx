@@ -192,6 +192,7 @@ export const Dashboard = () => {
           size="sm"
           onClick={() => navigate('/staff/events?action=new')}
           icon={Plus}
+          className="min-h-[44px] md:min-h-0 whitespace-nowrap"
         >
           Create event
         </Button>

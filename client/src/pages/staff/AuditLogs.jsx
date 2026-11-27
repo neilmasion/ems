@@ -198,6 +198,7 @@ export const AuditLogs = () => {
           onClick={() => refetch()}
           isLoading={isRefetching}
           icon={RefreshCw}
+          className="min-h-[44px] md:min-h-0 whitespace-nowrap"
         >
           Refresh
         </Button>

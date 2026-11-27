@@ -158,6 +158,41 @@ router.get('/events', async (req, res, next) => {
 });
 
 /**
+ * GET /api/staff/events/:id
+ * Fetch a single event for staff (including draft events).
+ */
+router.get('/events/:id', async (req, res, next) => {
+  try {
+    const event = await prisma.event.findUnique({
+      where: { id: req.params.id },
+      include: {
+        registrations: {
+          where: { status: 'confirmed' },
+          select: { id: true }
+        }
+      }
+    });
+
+    if (!event) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
+
+    const confirmedCount = event.registrations.length;
+    const { registrations, ...rest } = event;
+
+    return res.json({
+      event: {
+        ...rest,
+        confirmedCount,
+        spotsLeft: Math.max(0, event.capacity - confirmedCount)
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
  * POST /api/staff/events
  * Organizer only: Creates a new event.
  */
@@ -489,11 +524,13 @@ router.get('/events/:id/registrations/csv', async (req, res, next) => {
 /**
  * POST /api/staff/events/:id/checkin
  * Checks in an attendee by ticketCode.
- * Returns one of 4 results:
+ * Enforces event-day check-in in Asia/Manila timezone.
+ * Returns one of:
  *  - checked_in (green)
  *  - already_checked_in (yellow with time)
- *  - on_waitlist (blue)
- *  - invalid_ticket (red)
+ *  - on_waitlist (red)
+ *  - cancelled (red)
+ *  - invalid_ticket / wrong_event / not_event_day (red)
  * Uses Prisma transaction with race condition safety (UPDATE WHERE checked_in_at IS NULL).
  */
 router.post('/events/:id/checkin', checkInLimiter, async (req, res, next) => {
@@ -501,7 +538,53 @@ router.post('/events/:id/checkin', checkInLimiter, async (req, res, next) => {
     const eventId = req.params.id;
     const { ticketCode } = checkInSchema.parse(req.body);
 
+    const toManilaDateKey = (dateVal) =>
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(new Date(dateVal));
+
+    const formatManilaDateLabel = (dateVal) =>
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      }).format(new Date(dateVal));
+
     const checkInResult = await prisma.$transaction(async (tx) => {
+      const event = await tx.event.findUnique({
+        where: { id: eventId },
+        select: { id: true, title: true, startsAt: true, endsAt: true }
+      });
+
+      if (!event) {
+        return {
+          result: 'invalid_ticket',
+          color: 'red',
+          message: 'Event not found'
+        };
+      }
+
+      const todayManila = toManilaDateKey(new Date());
+      const startManila = toManilaDateKey(event.startsAt);
+      const endManila = toManilaDateKey(event.endsAt);
+
+      if (todayManila < startManila || todayManila > endManila) {
+        const dayLabel =
+          startManila === endManila
+            ? formatManilaDateLabel(event.startsAt)
+            : `${formatManilaDateLabel(event.startsAt)} – ${formatManilaDateLabel(event.endsAt)}`;
+        return {
+          result: 'not_event_day',
+          color: 'red',
+          error: `Check-in is only available on the event day (${dayLabel}).`,
+          message: `Check-in is only available on the event day (${dayLabel}).`
+        };
+      }
+
       // Find registration for this specific event
       const reg = await tx.registration.findFirst({
         where: {
@@ -555,11 +638,11 @@ router.post('/events/:id/checkin', checkInLimiter, async (req, res, next) => {
         };
       }
 
-      // Result 2: on_waitlist (blue)
+      // Result 2: on_waitlist (red)
       if (reg.status === 'waitlisted') {
         return {
           result: 'on_waitlist',
-          color: 'blue',
+          color: 'red',
           message: `Attendee is on waitlist (Position #${reg.waitlistPosition || '?'})`,
           registration: reg
         };
@@ -646,6 +729,7 @@ router.post('/events/:id/checkin', checkInLimiter, async (req, res, next) => {
       already_checked_in: 200,
       on_waitlist: 200,
       cancelled: 200,
+      not_event_day: 400,
       wrong_event: 404,
       invalid_ticket: 404
     };

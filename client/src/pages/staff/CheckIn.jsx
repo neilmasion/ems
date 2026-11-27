@@ -246,6 +246,16 @@ export const CheckIn = () => {
             Notice: 'Duplicate check-in attempt'
           }
         })
+      } else if (data?.result === 'not_event_day') {
+        setCheckInResult({
+          type: 'error',
+          title: 'Not Event Day',
+          message: errorMsg || 'Check-in is only available on the scheduled event day.',
+          subtext: 'Check-in is restricted to the event date (Asia/Manila).',
+          details: {
+            'Ticket Code': code
+          }
+        })
       } else if (data?.result === 'wrong_event' && data?.ticketEventTitle) {
         setCheckInResult({
           type: 'warning',

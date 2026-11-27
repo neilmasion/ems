@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import {
   getRegistrations,
-  getEvent,
+  getStaffEvent,
   exportCSV,
   cancelRegistration,
   undoCheckIn,
@@ -60,8 +60,8 @@ export const AttendeeList = () => {
 
   // Fetch Event Info
   const { data: eventData } = useQuery({
-    queryKey: ['event', eventId],
-    queryFn: () => getEvent(eventId),
+    queryKey: ['staff', 'event', eventId],
+    queryFn: () => getStaffEvent(eventId),
     enabled: Boolean(eventId)
   })
 
@@ -250,7 +250,7 @@ export const AttendeeList = () => {
             size="sm"
             onClick={handleExportCSV}
             icon={Download}
-            className="whitespace-nowrap !px-2.5 sm:!px-3.5"
+            className="whitespace-nowrap min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 !px-2.5 sm:!px-3.5"
             aria-label="Export CSV"
             title="Export CSV"
           >
@@ -260,7 +260,7 @@ export const AttendeeList = () => {
             variant="primary"
             size="sm"
             onClick={() => navigate(`/staff/events/${eventId}/checkin`)}
-            className="whitespace-nowrap"
+            className="whitespace-nowrap min-h-[44px] md:min-h-0"
           >
             <span className="sm:hidden">Check-In</span>
             <span className="hidden sm:inline">Open Check-In</span>
@@ -427,11 +427,11 @@ export const AttendeeList = () => {
                                 {isWaitlisted && (
                                   <Button
                                     variant="primary"
-                                    size="sm"
+                                    size="md"
                                     icon={ArrowUpCircle}
                                     isLoading={promotingId === reg.id}
                                     onClick={() => promoteMutation.mutate(reg.id)}
-                                    className="flex-1 justify-center"
+                                    className="flex-1 justify-center min-h-[44px]"
                                   >
                                     Promote
                                   </Button>
@@ -439,12 +439,12 @@ export const AttendeeList = () => {
                                 {isCheckedIn && (
                                   <Button
                                     variant="secondary"
-                                    size="sm"
+                                    size="md"
                                     icon={RotateCcw}
                                     onClick={() =>
                                       setUndoModal({ isOpen: true, registration: reg })
                                     }
-                                    className="flex-1 justify-center"
+                                    className="flex-1 justify-center min-h-[44px]"
                                   >
                                     Undo check-in
                                   </Button>
@@ -452,12 +452,12 @@ export const AttendeeList = () => {
                                 {!isCancelled && (
                                   <Button
                                     variant="danger"
-                                    size="sm"
+                                    size="md"
                                     icon={Trash2}
                                     onClick={() =>
                                       setCancelModal({ isOpen: true, registration: reg })
                                     }
-                                    className="flex-1 justify-center"
+                                    className="flex-1 justify-center min-h-[44px]"
                                   >
                                     Cancel
                                   </Button>

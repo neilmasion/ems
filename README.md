@@ -143,7 +143,6 @@ Staff passwords are configured in `server/.env` (`ADMIN_PASSWORD` and `DOOR_STAF
 ---
 
 ## Known Limitations
-- **Event-day check-in enforcement**: Currently `POST /api/staff/events/:id/checkin` does not block check-ins before the event's scheduled calendar day so seeded future events (e.g., Cebu Dev Meetup on Dec 15) can be tested immediately at any time.
 - **Ticket lookup**: Uses `ticketCode + email` (mobile number lookup is not enabled separately).
 - **Email delivery**: Requires valid SMTP, Resend, or Gmail webhook credentials in `server/.env` (falls back to Ethereal test accounts locally).
 - **Mobile camera scanning**: Requires HTTPS (or `localhost` in local dev) for browser camera permissions.

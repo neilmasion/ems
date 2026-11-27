@@ -105,26 +105,26 @@ export const AttendeeLayout = ({ children, title }) => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto overscroll-y-contain">
         {/* Top Header Bar */}
-        <header className="h-16 md:h-[76px] md:pt-3 shrink-0 bg-[#f4f7fe]/90 backdrop-blur-sm border-b border-blue-100/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center gap-3">
+        <header className="min-h-[68px] md:h-[76px] md:pt-3 shrink-0 bg-[#f4f7fe]/90 backdrop-blur-sm border-b border-blue-100/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="md:hidden p-2 rounded-xl bg-white text-gray-600 hover:text-primary-600 border border-gray-200 shadow-xs focus:outline-none"
+              className="md:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-white text-gray-600 hover:text-primary-600 border border-gray-200 shadow-xs focus:outline-none shrink-0"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-xl font-bold text-gray-900 tracking-tight">
+            <h1 className="text-2xl md:text-xl font-bold text-gray-900 tracking-tight truncate">
               {derivedTitle}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-9 h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-primary-600 shadow-xs transition-colors cursor-pointer"
+              className="w-11 h-11 md:w-9 md:h-9 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600 hover:text-primary-600 shadow-xs transition-colors cursor-pointer"
               title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
               aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             >

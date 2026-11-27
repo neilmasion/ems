@@ -292,7 +292,12 @@ export const EventManagement = () => {
     <PageShell
       title="Events"
       action={
-        <Button onClick={openCreateModal} icon={Plus} size="sm">
+        <Button
+          onClick={openCreateModal}
+          icon={Plus}
+          size="sm"
+          className="min-h-[44px] md:min-h-0 whitespace-nowrap"
+        >
           Create event
         </Button>
       }

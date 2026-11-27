@@ -17,20 +17,20 @@ export const PageShell = ({ title, subtitle, action, children }) => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto overscroll-y-contain">
         {/* Top Header */}
-        <header className="h-16 shrink-0 md:mt-3 bg-[#f4f7fe]/90 dark:bg-slate-950/90 backdrop-blur-sm border-b border-slate-200/60 dark:border-slate-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center gap-3">
+        <header className="min-h-[68px] md:h-16 shrink-0 md:mt-3 bg-[#f4f7fe]/90 dark:bg-slate-950/90 backdrop-blur-sm border-b border-slate-200/60 dark:border-slate-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sticky top-0 z-30">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="md:hidden p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 focus:outline-none"
+              className="md:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 focus:outline-none shrink-0"
               aria-label="Open sidebar"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             {title && (
-              <div>
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white leading-tight">
+              <div className="min-w-0">
+                <h1 className="text-2xl md:text-xl font-bold text-slate-900 dark:text-white leading-tight truncate">
                   {title}
                 </h1>
                 {subtitle && (
@@ -48,7 +48,7 @@ export const PageShell = ({ title, subtitle, action, children }) => {
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-9 h-9 shrink-0 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 shadow-xs transition-colors cursor-pointer"
+              className="w-11 h-11 md:w-9 md:h-9 shrink-0 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 shadow-xs transition-colors cursor-pointer"
               title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
               aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             >

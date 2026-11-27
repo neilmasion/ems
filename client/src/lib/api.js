@@ -120,6 +120,11 @@ export const getStaffEvents = async (params = {}) => {
   }
 }
 
+export const getStaffEvent = async (id) => {
+  const response = await api.get(`/staff/events/${id}`)
+  return response.data
+}
+
 export const createEvent = async (data) => {
   try {
     const response = await api.post('/staff/events', data)

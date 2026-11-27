@@ -274,7 +274,7 @@ router.get('/:id', async (req, res, next) => {
       }
     });
 
-    if (!event) {
+    if (!event || event.status === 'draft') {
       return res.status(404).json({ error: 'Event not found' });
     }
 
