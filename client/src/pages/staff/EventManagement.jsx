@@ -11,7 +11,9 @@ import {
   XCircle,
   AlertTriangle,
   MapPin,
-  Search
+  Search,
+  ImagePlus,
+  Trash2
 } from 'lucide-react'
 import {
   getStaffEvents,
@@ -45,6 +47,7 @@ export const EventManagement = () => {
   const [formData, setFormData] = useState({
     title: '',
     description: '',
+    imageUrl: '',
     venue: '',
     startDate: '',
     endDate: '',
@@ -154,6 +157,7 @@ export const EventManagement = () => {
     setFormData({
       title: '',
       description: '',
+      imageUrl: '',
       venue: '',
       startDate: '',
       endDate: '',
@@ -169,6 +173,7 @@ export const EventManagement = () => {
     setFormData({
       title: event.title || '',
       description: event.description || '',
+      imageUrl: event.imageUrl || '',
       venue: event.venue || '',
       startDate: toDateTimeLocal(event.startsAt || event.startDate),
       endDate: toDateTimeLocal(event.endsAt || event.endDate),
@@ -183,6 +188,43 @@ export const EventManagement = () => {
     setIsModalOpen(false)
     setEditingEvent(null)
     setFormErrors({})
+  }
+
+  const handleImageAttachment = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please select a valid image file (PNG, JPG, WebP).')
+      return
+    }
+
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error('Image file is too large (max 8 MB).')
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = () => {
+        const maxWidth = 1200
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(img.width * scale)
+        canvas.height = Math.round(img.height * scale)
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82)
+        setFormData((prev) => ({ ...prev, imageUrl: compressedDataUrl }))
+      }
+      img.onerror = () => {
+        toast.error('Could not read the selected image.')
+      }
+      img.src = reader.result
+    }
+    reader.readAsDataURL(file)
+    e.target.value = ''
   }
 
   const validateForm = () => {
@@ -219,6 +261,7 @@ export const EventManagement = () => {
     const payload = {
       title: formData.title.trim(),
       description: formData.description.trim(),
+      imageUrl: formData.imageUrl?.trim() || null,
       venue: formData.venue.trim(),
       capacity: Number(formData.capacity),
       startsAt: new Date(formData.startDate).toISOString(),
@@ -655,6 +698,56 @@ export const EventManagement = () => {
                 setFormData({ ...formData, description: e.target.value })
               }
             />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">
+              Event Cover Image (Optional)
+            </label>
+            <div className="space-y-2.5">
+              {formData.imageUrl ? (
+                <div className="relative rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
+                  <img
+                    src={formData.imageUrl}
+                    alt="Event cover preview"
+                    className="w-full h-36 object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, imageUrl: '' })}
+                    className="absolute top-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 hover:bg-white text-red-600 text-xs font-semibold shadow-sm cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove</span>
+                  </button>
+                </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer bg-gray-50/70 hover:bg-gray-100/70 transition-colors">
+                  <ImagePlus className="w-6 h-6 text-gray-400 mb-1" />
+                  <span className="text-xs font-semibold text-gray-700">
+                    Click to attach an image
+                  </span>
+                  <span className="text-[11px] text-gray-400 mt-0.5">
+                    PNG, JPG, or WebP (auto-optimized)
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageAttachment}
+                    className="hidden"
+                  />
+                </label>
+              )}
+              <input
+                type="url"
+                placeholder="Or paste an image URL (https://...)"
+                value={formData.imageUrl?.startsWith('data:') ? '' : formData.imageUrl}
+                onChange={(e) =>
+                  setFormData({ ...formData, imageUrl: e.target.value })
+                }
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-xs text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              />
+            </div>
           </div>
 
           <Input

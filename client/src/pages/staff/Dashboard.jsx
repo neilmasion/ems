@@ -107,7 +107,14 @@ export const Dashboard = () => {
 
   const metrics = useMemo(() => {
     const now = new Date()
-    const todayStr = now.toISOString().slice(0, 10)
+    const toManilaDateKey = (d) =>
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(new Date(d))
+    const todayStr = toManilaDateKey(now)
 
     const publishedEvents = events.filter((e) => (e.status || '').toLowerCase() === 'published')
     const draftEvents = events.filter((e) => (e.status || '').toLowerCase() === 'draft')
@@ -117,7 +124,7 @@ export const Dashboard = () => {
 
     const todayEvents = events.filter((e) => {
       const start = e.startsAt || e.startDate
-      return start && String(start).slice(0, 10) === todayStr
+      return start && toManilaDateKey(start) === todayStr
     })
     const checkedInToday = todayEvents.reduce((sum, e) => sum + e.checkedIn, 0)
 
@@ -127,7 +134,7 @@ export const Dashboard = () => {
       .filter((e) => new Date(e.endsAt || e.startsAt || e.startDate) >= now)
       .sort((a, b) => new Date(a.startsAt || a.startDate) - new Date(b.startsAt || b.startDate))
 
-    const nextEvent = upcomingPublished[0] || publishedEvents[0] || events[0] || null
+    const nextEvent = upcomingPublished[0] || null
 
     const upcomingCount = events.filter((e) => {
       const endVal = e.endsAt || e.endDate || e.startsAt || e.startDate

@@ -92,6 +92,7 @@ export const LookupTicket = () => {
                 setTicketCode(e.target.value.toUpperCase())
                 setErrorMessage('')
               }}
+              error={errorMessage ? 'Invalid ticket code or email' : ''}
               icon={KeyRound}
             />
 

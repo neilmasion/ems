@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react'
+import React, { Suspense, lazy, useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import { PageSkeleton } from './components/ui/Skeleton'
@@ -28,9 +28,35 @@ const ResetPassword = lazy(() => import('./pages/staff/ResetPassword'))
 
 const PageFallback = () => <PageSkeleton />
 
+function getPageTitle(pathname) {
+  if (pathname === '/' || pathname === '/events') return 'convene'
+  if (/^\/events\/[^/]+\/register$/.test(pathname)) return 'convene signup'
+  if (/^\/events\/[^/]+$/.test(pathname)) return 'convene event'
+  if (/^\/ticket\/[^/]+$/.test(pathname)) return 'convene ticket'
+  if (pathname === '/lookup') return 'convene lookup'
+  if (pathname === '/help') return 'convene help'
+  if (pathname === '/privacy') return 'convene privacy'
+  if (pathname === '/terms') return 'convene terms'
+  if (pathname === '/staff/login') return 'convene login'
+  if (pathname === '/staff/accept-invite') return 'convene accept invite'
+  if (pathname === '/staff/reset-password') return 'convene reset password'
+  if (pathname === '/staff/dashboard') return 'convene dashboard'
+  if (pathname === '/staff/events') return 'convene events'
+  if (/^\/staff\/events\/[^/]+\/attendees$/.test(pathname)) return 'convene attendees'
+  if (/^\/staff\/events\/[^/]+\/checkin$/.test(pathname) || pathname === '/staff/checkin') return 'convene check-in'
+  if (pathname === '/staff/audit-logs') return 'convene audit logs'
+  if (pathname === '/staff/team') return 'convene team'
+  if (pathname === '/staff/help') return 'convene help'
+  return 'convene'
+}
+
 function App() {
   const location = useLocation()
   const isHome = location.pathname === '/'
+
+  useEffect(() => {
+    document.title = getPageTitle(location.pathname)
+  }, [location.pathname])
 
   return (
     <>

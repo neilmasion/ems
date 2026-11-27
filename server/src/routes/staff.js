@@ -6,6 +6,7 @@ import { prisma } from '../prisma.js';
 import { authenticateToken, authorizeRole } from '../middleware/auth.js';
 import { sendPromotionEmail, sendStaffInviteEmail } from '../services/emailService.js';
 import { invalidatePublicEventsCache } from './events.js';
+import { autoCloseEndedEvents } from '../utils/autoCloseEvents.js';
 
 const router = Router();
 
@@ -113,6 +114,8 @@ const undoCheckInSchema = z.object({
  */
 router.get('/events', async (req, res, next) => {
   try {
+    const closedCount = await autoCloseEndedEvents();
+    if (closedCount > 0) invalidatePublicEventsCache();
     const events = await prisma.event.findMany({
       orderBy: { startsAt: 'desc' },
       include: {
@@ -163,6 +166,8 @@ router.get('/events', async (req, res, next) => {
  */
 router.get('/events/:id', async (req, res, next) => {
   try {
+    const closedCount = await autoCloseEndedEvents();
+    if (closedCount > 0) invalidatePublicEventsCache();
     const event = await prisma.event.findUnique({
       where: { id: req.params.id },
       include: {
@@ -956,6 +961,8 @@ router.post('/registrations/:id/promote', async (req, res, next) => {
  */
 router.get('/dashboard', async (req, res, next) => {
   try {
+    const closedCount = await autoCloseEndedEvents();
+    if (closedCount > 0) invalidatePublicEventsCache();
     const events = await prisma.event.findMany({
       orderBy: { startsAt: 'desc' },
       include: {

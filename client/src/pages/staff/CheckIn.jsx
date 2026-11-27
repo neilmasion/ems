@@ -6,7 +6,8 @@ import {
   Keyboard,
   Camera,
   Check,
-  AlertTriangle
+  AlertTriangle,
+  AlertCircle
 } from 'lucide-react'
 import { getStaffEvents, checkIn } from '../../lib/api'
 import { formatManila } from '../../lib/date'
@@ -23,6 +24,7 @@ export const CheckIn = () => {
   const [selectedEventId, setSelectedEventId] = useState(paramEventId || '')
   const [activeTab, setActiveTab] = useState('manual') // 'manual' | 'camera'
   const [manualCode, setManualCode] = useState('')
+  const [manualError, setManualError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [cameraError, setCameraError] = useState('')
 
@@ -110,10 +112,12 @@ export const CheckIn = () => {
   const processCheckIn = async (codeToVerify, isCameraScan = false) => {
     const code = codeToVerify?.trim().toUpperCase()
     if (!code) {
+      setManualError('Please enter a ticket code.')
       toast.error('Please enter a ticket code.')
       scanLockRef.current = false
       return
     }
+    setManualError('')
 
     if (!selectedEventId) {
       toast.error('Please select an event first.')
@@ -369,8 +373,10 @@ export const CheckIn = () => {
 
           const config = {
             fps: 10,
-            qrbox: { width: 250, height: 250 },
-            aspectRatio: 1.0
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+              const size = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.78)
+              return { width: Math.max(220, size), height: Math.max(220, size) }
+            }
           }
 
           html5QrCode
@@ -543,15 +549,28 @@ export const CheckIn = () => {
                   Ticket code
                 </label>
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <input
-                    id="ticket-code-input"
-                    type="text"
-                    autoFocus
-                    placeholder="TKT-9831A"
-                    value={manualCode}
-                    onChange={(e) => setManualCode(e.target.value.toUpperCase())}
-                    className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-3 text-base font-mono font-semibold uppercase tracking-wider text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-                  />
+                  <div className="relative flex-1">
+                    <input
+                      id="ticket-code-input"
+                      type="text"
+                      autoFocus
+                      placeholder="TKT-9831A"
+                      value={manualCode}
+                      onChange={(e) => {
+                        setManualCode(e.target.value.toUpperCase())
+                        if (manualError) setManualError('')
+                      }}
+                      className={clsx(
+                        'w-full rounded-xl border bg-white dark:bg-slate-800 px-4 py-3 text-base font-mono font-semibold uppercase tracking-wider text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2',
+                        manualError || checkInResult?.type === 'error'
+                          ? 'border-red-400 pr-10 focus:ring-red-500/20 focus:border-red-500'
+                          : 'border-slate-200 dark:border-slate-700 focus:ring-primary-500/20 focus:border-primary-500'
+                      )}
+                    />
+                    {(manualError || checkInResult?.type === 'error') && (
+                      <AlertCircle className="w-5 h-5 text-red-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    )}
+                  </div>
                   <Button
                     type="submit"
                     size="lg"
@@ -562,6 +581,12 @@ export const CheckIn = () => {
                     Check in
                   </Button>
                 </div>
+                {manualError && (
+                  <p className="text-xs font-medium text-red-600 dark:text-red-400 mt-2 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{manualError}</span>
+                  </p>
+                )}
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
                   Codes are not case sensitive. Press Enter to check in.
                 </p>
@@ -583,7 +608,7 @@ export const CheckIn = () => {
                   <div>
                     <div
                       id="qr-reader-container"
-                      className="w-full max-w-sm mx-auto overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-black min-h-[280px]"
+                      className="w-full max-w-xl mx-auto overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-black min-h-[380px] sm:min-h-[460px]"
                     />
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
                       Point camera at attendee QR code. Code will automatically submit.

@@ -3,6 +3,8 @@ import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../prisma.js';
 import { generateTicketCode } from '../utils/ticketCode.js';
+import { autoCloseEndedEvents } from '../utils/autoCloseEvents.js';
+import { verifyEmailDomain } from '../utils/emailDomain.js';
 import { generateQRDataURL } from '../services/qrService.js';
 import { sendRegistrationEmail } from '../services/emailService.js';
 
@@ -201,6 +203,11 @@ router.get('/', async (req, res, next) => {
       });
     };
 
+    const closedCount = await autoCloseEndedEvents();
+    if (closedCount > 0) {
+      invalidatePublicEventsCache();
+    }
+
     const now = Date.now();
     if (publicEventsCache.data && now < publicEventsCache.expiresAt) {
       res.set('Cache-Control', 'public, max-age=10, stale-while-revalidate=20');
@@ -257,6 +264,7 @@ router.get('/', async (req, res, next) => {
  */
 router.get('/:id', async (req, res, next) => {
   try {
+    await autoCloseEndedEvents();
     const event = await prisma.event.findUnique({
       where: { id: req.params.id },
       include: {
@@ -301,6 +309,10 @@ router.get('/:id', async (req, res, next) => {
 router.post('/:id/register', async (req, res, next) => {
   try {
     const { fullName, email, mobile } = registrationSchema.parse(req.body);
+    const domainCheck = await verifyEmailDomain(email);
+    if (!domainCheck.valid) {
+      return res.status(400).json({ error: domainCheck.reason });
+    }
     const eventId = req.params.id;
 
     const result = await prisma.$transaction(async (tx) => {

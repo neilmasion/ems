@@ -43,9 +43,9 @@ app.use(
   })
 );
 
-// Body Parsing Middleware (bounded payload size)
-app.use(express.json({ limit: '100kb' }));
-app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+// Body Parsing Middleware (bounded payload size; 2mb allows compressed event cover image attachments)
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // General Rate Limiter: 200 requests per 15 minutes
 const generalLimiter = rateLimit({
