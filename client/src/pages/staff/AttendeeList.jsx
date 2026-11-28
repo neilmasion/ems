@@ -20,7 +20,6 @@ import {
   getRegistrations,
   getStaffEvent,
   exportCSV,
-  exportXLSX,
   cancelRegistration,
   undoCheckIn,
   promoteRegistration
@@ -183,16 +182,6 @@ export const AttendeeList = () => {
     }
   }
 
-  const handleExportXLSX = async () => {
-    try {
-      toast.loading('Generating Excel export...', { id: 'xlsx-export' })
-      await exportXLSX(eventId, event?.title || 'event')
-      toast.success('Excel file downloaded!', { id: 'xlsx-export' })
-    } catch (err) {
-      toast.error('Failed to export Excel file.', { id: 'xlsx-export' })
-    }
-  }
-
   const getStatusBadge = (reg) => {
     const status = (reg.status || 'CONFIRMED').toUpperCase()
     if (status === 'CANCELLED') {
@@ -266,17 +255,6 @@ export const AttendeeList = () => {
             title="Export CSV"
           >
             <span className="hidden sm:inline">Export CSV</span>
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleExportXLSX}
-            icon={Download}
-            className="whitespace-nowrap min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 !px-2.5 sm:!px-3.5"
-            aria-label="Export Excel"
-            title="Export Excel (.xlsx)"
-          >
-            <span className="hidden sm:inline">Export Excel</span>
           </Button>
           <Button
             variant="primary"

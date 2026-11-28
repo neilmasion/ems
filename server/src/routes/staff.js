@@ -2,7 +2,6 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
-import ExcelJS from 'exceljs';
 import { prisma } from '../prisma.js';
 import { authenticateToken, authorizeRole } from '../middleware/auth.js';
 import { sendPromotionEmail, sendStaffInviteEmail } from '../services/emailService.js';
@@ -522,104 +521,6 @@ router.get('/events/:id/registrations/csv', async (req, res, next) => {
 
     // \uFEFF is UTF-8 Byte Order Mark for Excel
     return res.send('\uFEFF' + csvContent);
-  } catch (error) {
-    next(error);
-  }
-});
-
-/**
- * GET /api/staff/events/:id/registrations/xlsx
- * Exports event registrations as an Excel (.xlsx) workbook with auto-expanded column widths.
- */
-router.get('/events/:id/registrations/xlsx', async (req, res, next) => {
-  try {
-    const eventId = req.params.id;
-
-    const event = await prisma.event.findUnique({
-      where: { id: eventId },
-      include: {
-        registrations: {
-          include: {
-            checkedInByUser: {
-              select: { name: true }
-            }
-          },
-          orderBy: { registeredAt: 'asc' }
-        }
-      }
-    });
-
-    if (!event) {
-      return res.status(404).json({ error: 'Event not found' });
-    }
-
-    const formatManilaExcel = (dateVal) =>
-      dateVal
-        ? new Date(dateVal).toLocaleString('en-US', {
-            timeZone: 'Asia/Manila',
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true
-          })
-        : '';
-
-    const headers = [
-      'Ticket Code',
-      'Full Name',
-      'Email',
-      'Mobile',
-      'Status',
-      'Waitlist Position',
-      'Registered At',
-      'Checked In At',
-      'Checked In By'
-    ];
-
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Attendees');
-
-    const headerRow = sheet.addRow(headers);
-    headerRow.font = { bold: true };
-
-    const dataRows = event.registrations.map((r) => [
-      r.ticketCode,
-      r.fullName,
-      r.email,
-      r.mobile || '',
-      r.status,
-      r.waitlistPosition || '',
-      formatManilaExcel(r.registeredAt),
-      formatManilaExcel(r.checkedInAt),
-      r.checkedInByUser?.name || ''
-    ]);
-
-    dataRows.forEach((row) => {
-      const added = sheet.addRow(row);
-      // Keep mobile number as text so Excel preserves the leading 0
-      added.getCell(4).numFmt = '@';
-    });
-
-    // Auto-expand each column width to fit header + longest value
-    headers.forEach((header, colIdx) => {
-      const maxLen = dataRows.reduce((max, row) => {
-        const len = String(row[colIdx] ?? '').length;
-        return len > max ? len : max;
-      }, header.length);
-      sheet.getColumn(colIdx + 1).width = Math.max(maxLen + 4, 12);
-    });
-
-    const filename = `registrations-${event.title.replace(/[^a-zA-Z0-9-_]/g, '_')}.xlsx`;
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    );
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-
-    await workbook.xlsx.write(res);
-    return res.end();
   } catch (error) {
     next(error);
   }

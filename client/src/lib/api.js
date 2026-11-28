@@ -192,26 +192,6 @@ export const exportCSV = async (eventId, eventTitle = 'attendees') => {
   return true
 }
 
-export const exportXLSX = async (eventId, eventTitle = 'attendees') => {
-  const response = await api.get(`/staff/events/${eventId}/registrations/xlsx`, {
-    responseType: 'blob'
-  })
-
-  const blob = new Blob([response.data], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  })
-  const url = window.URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  const safeFilename = `${eventTitle.toLowerCase().replace(/[^a-z0-9]/g, '_')}_attendees.xlsx`
-  link.setAttribute('download', safeFilename)
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.URL.revokeObjectURL(url)
-  return true
-}
-
 export const checkIn = async (eventId, ticketCode) => {
   const response = await api.post(`/staff/events/${eventId}/checkin`, {
     ticketCode: ticketCode?.trim(),
