@@ -40,7 +40,7 @@ export const AttendeeList = () => {
   const queryClient = useQueryClient()
 
   const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState('ACTIVE')
+  const [statusFilter, setStatusFilter] = useState('ALL')
   const [page, setPage] = useState(1)
   const pageSize = 15
 
@@ -213,7 +213,6 @@ export const AttendeeList = () => {
   const displayedRegistrations = useMemo(() => {
     const byStatus = registrations.filter((r) => {
       const st = (r.status || 'CONFIRMED').toUpperCase()
-      if (statusFilter === 'ACTIVE') return st !== 'CANCELLED'
       if (statusFilter === 'ALL') return true
       return st === statusFilter
     })
@@ -305,36 +304,6 @@ export const AttendeeList = () => {
                 icon={Search}
               />
             </div>
-
-            <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 overflow-x-auto max-w-full">
-              {[
-                { key: 'ACTIVE', label: 'Active' },
-                { key: 'CONFIRMED', label: 'Confirmed' },
-                { key: 'WAITLISTED', label: 'Waitlisted' },
-                { key: 'CANCELLED', label: 'Cancelled' },
-                { key: 'ALL', label: 'All' }
-              ].map(({ key, label }) => {
-                const active = statusFilter === key
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter(key)
-                      setPage(1)
-                    }}
-                    className={clsx(
-                      'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
-                      active
-                        ? 'bg-white dark:bg-slate-900 text-primary-600 dark:text-primary-400 shadow-xs font-semibold'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                    )}
-                  >
-                    {label}
-                  </button>
-                )
-              })}
-            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-slate-100 dark:border-slate-800">
@@ -389,6 +358,38 @@ export const AttendeeList = () => {
                 />
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Status Filter Tabs */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-x-auto max-w-full">
+            {[
+              { key: 'ALL', label: 'All' },
+              { key: 'CONFIRMED', label: 'Confirmed' },
+              { key: 'WAITLISTED', label: 'Waitlisted' },
+              { key: 'CANCELLED', label: 'Cancelled' }
+            ].map(({ key, label }) => {
+              const active = statusFilter === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(key)
+                    setPage(1)
+                  }}
+                  className={clsx(
+                    'px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
+                    active
+                      ? 'bg-primary-600 text-white shadow-xs font-semibold'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  )}
+                >
+                  {label}
+                </button>
+              )
+            })}
           </div>
         </div>
 
