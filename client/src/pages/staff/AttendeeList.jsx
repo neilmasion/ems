@@ -415,8 +415,8 @@ export const AttendeeList = () => {
             <>
               {/* Mobile Card List */}
               <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-                {groupedRegistrations.map((group) => (
-                  <div key={group.date}>
+                {groupedRegistrations.map((group, groupIdx) => (
+                  <div key={`${statusFilter}-${group.date}-${groupIdx}`}>
                     <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-800/40 text-xs font-bold text-slate-900 dark:text-white">
                       {group.date}
                     </div>
@@ -526,8 +526,8 @@ export const AttendeeList = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {groupedRegistrations.map((group) => (
-                    <React.Fragment key={group.date}>
+                  {groupedRegistrations.map((group, groupIdx) => (
+                    <React.Fragment key={`${statusFilter}-${group.date}-${groupIdx}`}>
                       <tr className="bg-slate-50/60 dark:bg-slate-800/40">
                         <td
                           colSpan={7}
