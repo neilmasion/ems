@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   Ticket
 } from 'lucide-react'
-import { getEvent, registerForEvent } from '../../lib/api'
+import { getEvent, sendRegistrationOtp, registerForEvent } from '../../lib/api'
 import { formatManila } from '../../lib/date'
 import AttendeeLayout from '../../components/layout/AttendeeLayout'
 import Button from '../../components/ui/Button'
@@ -44,6 +44,9 @@ export const Register = () => {
   const [errors, setErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [serverError, setServerError] = useState('')
+  const [otpStep, setOtpStep] = useState(false)
+  const [otp, setOtp] = useState('')
+  const [otpToken, setOtpToken] = useState('')
 
   // Validation
   const validate = () => {
@@ -88,10 +91,7 @@ export const Register = () => {
     }
   }
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (!validate()) return
-
+  const handleSendOtp = async () => {
     setIsSubmitting(true)
     setServerError('')
 
@@ -100,6 +100,56 @@ export const Register = () => {
         fullName: formData.fullName.trim(),
         email: formData.email.trim().toLowerCase(),
         mobile: formData.mobileNumber.trim()
+      }
+      const res = await sendRegistrationOtp(id, payload)
+      setOtpToken(res.otpToken)
+      setOtpStep(true)
+      toast.success(`Verification code sent to ${payload.email}`)
+    } catch (err) {
+      const status = err.response?.status
+      const details = err.response?.data?.details
+      const detailMsg = Array.isArray(details) && details.length > 0 ? details.map((d) => d.message).join(', ') : ''
+      const msg = detailMsg || err.response?.data?.message || err.response?.data?.error
+
+      if (status === 409) {
+        setServerError('This email address is already registered for this event.')
+        toast.error('Email already registered.')
+      } else if (msg && typeof msg === 'string') {
+        setServerError(msg)
+        toast.error(msg)
+      } else {
+        setServerError('Could not send verification code. Please try again.')
+        toast.error('Failed to send verification code.')
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+
+    if (!otpStep) {
+      if (!validate()) return
+      await handleSendOtp()
+      return
+    }
+
+    if (!/^\d{6}$/.test(otp.trim())) {
+      setServerError('Please enter the 6-digit verification code sent to your email.')
+      return
+    }
+
+    setIsSubmitting(true)
+    setServerError('')
+
+    try {
+      const payload = {
+        fullName: formData.fullName.trim(),
+        email: formData.email.trim().toLowerCase(),
+        mobile: formData.mobileNumber.trim(),
+        otp: otp.trim(),
+        otpToken
       }
 
       const res = await registerForEvent(id, payload)
@@ -252,59 +302,121 @@ export const Register = () => {
               </div>
             )}
 
-            {/* Full Name */}
-            <Input
-              label="Full Name"
-              name="fullName"
-              placeholder="e.g. Maria Santos"
-              required
-              value={formData.fullName}
-              onChange={handleChange}
-              error={errors.fullName}
-              icon={User}
-            />
+            {!otpStep ? (
+              <>
+                {/* Full Name */}
+                <Input
+                  label="Full Name"
+                  name="fullName"
+                  placeholder="e.g. Maria Santos"
+                  required
+                  value={formData.fullName}
+                  onChange={handleChange}
+                  error={errors.fullName}
+                  icon={User}
+                />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Email Address */}
-              <Input
-                label="Email Address"
-                name="email"
-                type="email"
-                placeholder="e.g. maria@example.com"
-                required
-                helperText="Your ticket will be sent here."
-                value={formData.email}
-                onChange={handleChange}
-                error={errors.email}
-                icon={Mail}
-              />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Email Address */}
+                  <Input
+                    label="Email Address"
+                    name="email"
+                    type="email"
+                    placeholder="e.g. maria@example.com"
+                    required
+                    helperText="We'll send a 6-digit verification code here."
+                    value={formData.email}
+                    onChange={handleChange}
+                    error={errors.email}
+                    icon={Mail}
+                  />
 
-              {/* Mobile Number */}
-              <Input
-                label="Mobile Number (PH)"
-                name="mobileNumber"
-                type="tel"
-                placeholder="09XXXXXXXXX"
-                required
-                helperText="Format: 09XXXXXXXXX (11 digits)"
-                value={formData.mobileNumber}
-                onChange={handleChange}
-                error={errors.mobileNumber}
-                icon={Phone}
-              />
-            </div>
+                  {/* Mobile Number */}
+                  <Input
+                    label="Mobile Number (PH)"
+                    name="mobileNumber"
+                    type="tel"
+                    placeholder="09XXXXXXXXX"
+                    required
+                    helperText="Format: 09XXXXXXXXX (11 digits)"
+                    value={formData.mobileNumber}
+                    onChange={handleChange}
+                    error={errors.mobileNumber}
+                    icon={Phone}
+                  />
+                </div>
 
-            <div className="pt-2">
-              <Button
-                type="submit"
-                size="lg"
-                fullWidth
-                isLoading={isSubmitting}
-                icon={Ticket}
-              >
-                Confirm {isEventFull ? 'Waitlist Entry' : 'Registration'}
-              </Button>
-            </div>
+                <div className="pt-2">
+                  <Button
+                    type="submit"
+                    size="lg"
+                    fullWidth
+                    isLoading={isSubmitting}
+                    icon={Mail}
+                  >
+                    Send Verification Code
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-primary-50 border border-primary-100 text-sm text-slate-700">
+                  <p className="font-semibold text-slate-900">Check your email</p>
+                  <p className="text-xs text-slate-600 mt-1">
+                    We sent a 6-digit verification code to <span className="font-semibold">{formData.email.trim().toLowerCase()}</span>.
+                  </p>
+                </div>
+
+                <Input
+                  label="6-Digit Verification Code"
+                  name="otp"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="123456"
+                  required
+                  value={otp}
+                  onChange={(e) => {
+                    setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    if (serverError) setServerError('')
+                  }}
+                />
+
+                <div className="pt-1 space-y-2.5">
+                  <Button
+                    type="submit"
+                    size="lg"
+                    fullWidth
+                    isLoading={isSubmitting}
+                    icon={Ticket}
+                  >
+                    Verify &amp; Confirm {isEventFull ? 'Waitlist Entry' : 'Registration'}
+                  </Button>
+
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtpStep(false)
+                        setOtp('')
+                        setServerError('')
+                      }}
+                      className="text-slate-500 hover:text-slate-800 underline cursor-pointer"
+                    >
+                      Change email
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={handleSendOtp}
+                      className="text-primary-600 hover:text-primary-700 font-semibold underline cursor-pointer disabled:opacity-50"
+                    >
+                      Resend code
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <p className="text-center text-xs text-gray-400">
               By registering, you agree to receive event notices and updates.

@@ -685,3 +685,64 @@ export async function sendPasswordResetEmail({ email, name, resetUrl, expiresAt 
     return { sent: false };
   }
 }
+
+/**
+ * Sends a 6-digit email verification OTP before completing event registration.
+ */
+export async function sendRegistrationOtpEmail({ email, fullName, eventTitle, otp }) {
+  try {
+    const safeName = escapeHtml(fullName || 'Attendee');
+    const safeTitle = escapeHtml(eventTitle || 'Event');
+    const safeOtp = escapeHtml(otp);
+    const subject = `Your verification code for ${eventTitle || 'convene'}: ${otp}`;
+    const text = `Hello ${fullName || 'Attendee'},\n\nYour verification code for "${eventTitle}" is: ${otp}\n\nThis code expires in 10 minutes. If you did not request this, you can ignore this email.`;
+    const html = `
+      <!DOCTYPE html>
+      <html>
+      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background: #f8fafc; padding: 24px; color: #0f172a;">
+        <div style="max-width: 480px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px;">
+          <h2 style="margin: 0 0 8px; font-size: 18px; color: #0f172a;">Verify your email</h2>
+          <p style="margin: 0 0 20px; font-size: 14px; color: #475569; line-height: 1.5;">
+            Hi ${safeName}, enter this 6-digit code to complete your registration for <strong>${safeTitle}</strong>:
+          </p>
+          <div style="text-align: center; margin: 20px 0;">
+            <span style="display: inline-block; font-family: ui-monospace, monospace; font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; padding: 12px 24px; border-radius: 10px;">
+              ${safeOtp}
+            </span>
+          </div>
+          <p style="margin: 0; font-size: 12px; color: #64748b; text-align: center;">
+            This code expires in 10 minutes.
+          </p>
+        </div>
+      </body>
+      </html>
+    `;
+
+    if (process.env.GMAIL_WEBHOOK_URL) {
+      await sendViaGmailWebhook({ to: email, subject, html, text });
+      return { sent: true };
+    }
+
+    if (process.env.RESEND_API_KEY) {
+      await sendViaResend({ to: email, subject, html, text });
+      return { sent: true };
+    }
+
+    const { transporter, fromAddress } = await createTransporter();
+    const info = await transporter.sendMail({
+      from: `"convene" <${fromAddress}>`,
+      to: email,
+      subject,
+      text,
+      html
+    });
+    const previewUrl = nodemailer.getTestMessageUrl(info) || undefined;
+    if (previewUrl) {
+      console.log(`[Email] Registration OTP preview URL: ${previewUrl}`);
+    }
+    return { sent: true, previewUrl };
+  } catch (error) {
+    console.error(`[Email] Failed to send registration OTP to ${email}:`, error.message);
+    return { sent: false };
+  }
+}

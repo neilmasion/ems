@@ -56,6 +56,11 @@ export const getEvent = async (id) => {
   return response.data
 }
 
+export const sendRegistrationOtp = async (id, data) => {
+  const response = await api.post(`/events/${id}/send-otp`, data)
+  return response.data
+}
+
 export const registerForEvent = async (id, data) => {
   const response = await api.post(`/events/${id}/register`, data)
   return response.data

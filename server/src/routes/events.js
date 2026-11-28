@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../prisma.js';
@@ -6,7 +8,7 @@ import { generateTicketCode } from '../utils/ticketCode.js';
 import { autoCloseEndedEvents } from '../utils/autoCloseEvents.js';
 import { verifyEmailDomain } from '../utils/emailDomain.js';
 import { generateQRDataURL } from '../services/qrService.js';
-import { sendRegistrationEmail } from '../services/emailService.js';
+import { sendRegistrationEmail, sendRegistrationOtpEmail } from '../services/emailService.js';
 
 const router = Router();
 
@@ -217,7 +219,10 @@ router.get('/', async (req, res, next) => {
     const [events, confirmedCounts] = await Promise.all([
       prisma.event.findMany({
         where: {
-          status: 'published'
+          OR: [
+            { status: 'published' },
+            { status: 'closed', endsAt: { lte: new Date() } }
+          ]
         },
         include: {
           _count: {
@@ -301,19 +306,115 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
+const otpLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 5,
+  message: { error: 'Too many verification code requests. Please wait a minute and try again.' },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+function hashOtp(email, otp) {
+  return crypto.createHash('sha256').update(`${email}:${otp}`).digest('hex');
+}
+
+/**
+ * POST /api/events/:id/send-otp
+ * Validates registration fields and sends a 6-digit OTP to verify the attendee's email.
+ */
+router.post('/:id/send-otp', otpLimiter, async (req, res, next) => {
+  try {
+    const { fullName, email } = registrationSchema.parse(req.body);
+    const domainCheck = await verifyEmailDomain(email);
+    if (!domainCheck.valid) {
+      return res.status(400).json({ error: domainCheck.reason });
+    }
+
+    const eventId = req.params.id;
+    const event = await prisma.event.findUnique({ where: { id: eventId } });
+    if (!event || event.status !== 'published') {
+      return res.status(404).json({ error: 'Event is not open for registration' });
+    }
+    if (new Date(event.endsAt) <= new Date()) {
+      return res.status(400).json({ error: 'Event has already ended' });
+    }
+
+    const existing = await prisma.registration.findUnique({
+      where: { eventId_email: { eventId, email } }
+    });
+    if (existing && existing.status !== 'cancelled') {
+      return res.status(409).json({
+        error: `You are already registered for this event (status: ${existing.status})`
+      });
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      return res.status(500).json({ error: 'Server authentication configuration error' });
+    }
+
+    const otpToken = jwt.sign(
+      { eventId, email, otpHash: hashOtp(email, otp) },
+      secret,
+      { expiresIn: '10m' }
+    );
+
+    const emailResult = await sendRegistrationOtpEmail({
+      email,
+      fullName,
+      eventTitle: event.title,
+      otp
+    });
+
+    if (!emailResult.sent) {
+      return res.status(503).json({
+        error: 'Unable to send verification email right now. Please try again later.'
+      });
+    }
+
+    return res.json({
+      message: `Verification code sent to ${email}`,
+      otpToken,
+      ...(emailResult.previewUrl ? { previewUrl: emailResult.previewUrl } : {})
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 /**
  * POST /api/events/:id/register
  * Registers an attendee for an event using a Prisma interactive transaction.
+ * Requires a valid 6-digit email OTP + otpToken.
  * Creates confirmed registration if spots are available, or waitlists if at capacity.
  */
 router.post('/:id/register', async (req, res, next) => {
   try {
     const { fullName, email, mobile } = registrationSchema.parse(req.body);
-    const domainCheck = await verifyEmailDomain(email);
-    if (!domainCheck.valid) {
-      return res.status(400).json({ error: domainCheck.reason });
+    const otp = String(req.body?.otp || '').trim();
+    const otpToken = String(req.body?.otpToken || '').trim();
+
+    if (!/^\d{6}$/.test(otp) || !otpToken) {
+      return res.status(400).json({ error: 'Please enter the 6-digit verification code sent to your email.' });
     }
+
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      return res.status(500).json({ error: 'Server authentication configuration error' });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(otpToken, secret);
+    } catch {
+      return res.status(400).json({ error: 'Verification code expired or invalid. Please request a new code.' });
+    }
+
     const eventId = req.params.id;
+    if (decoded.eventId !== eventId || decoded.email !== email || decoded.otpHash !== hashOtp(email, otp)) {
+      return res.status(400).json({ error: 'Invalid verification code. Please check your email and try again.' });
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       const event = await tx.event.findUnique({

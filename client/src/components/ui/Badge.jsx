@@ -10,12 +10,12 @@ export const Badge = ({
   ...props
 }) => {
   const variants = {
-    purple: 'bg-primary-50 text-primary-700 border-primary-200',
-    success: 'bg-green-50 text-green-700 border-green-200',
-    warning: 'bg-amber-50 text-amber-700 border-amber-200',
-    danger: 'bg-red-50 text-red-700 border-red-200',
-    info: 'bg-blue-50 text-blue-700 border-blue-200',
-    gray: 'bg-gray-100 text-gray-700 border-gray-200'
+    purple: 'text-primary-700',
+    success: 'text-green-700',
+    warning: 'text-amber-700',
+    danger: 'text-red-700',
+    info: 'text-blue-700',
+    gray: 'text-gray-700'
   }
 
   const dotColors = {
@@ -35,7 +35,7 @@ export const Badge = ({
   return (
     <span
       className={clsx(
-        'inline-flex items-center rounded-full border',
+        'inline-flex items-center',
         variants[variant] || variants.purple,
         sizes[size] || sizes.md,
         className

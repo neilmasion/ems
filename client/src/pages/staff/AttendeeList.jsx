@@ -40,6 +40,7 @@ export const AttendeeList = () => {
   const queryClient = useQueryClient()
 
   const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState('ACTIVE')
   const [page, setPage] = useState(1)
   const pageSize = 15
 
@@ -208,11 +209,18 @@ export const AttendeeList = () => {
     )
   }
 
-  // Client-side search filtering fallback if API doesn't filter server-side
+  // Client-side search & status filtering
   const displayedRegistrations = useMemo(() => {
-    if (!searchTerm.trim()) return registrations
+    const byStatus = registrations.filter((r) => {
+      const st = (r.status || 'CONFIRMED').toUpperCase()
+      if (statusFilter === 'ACTIVE') return st !== 'CANCELLED'
+      if (statusFilter === 'ALL') return true
+      return st === statusFilter
+    })
+
+    if (!searchTerm.trim()) return byStatus
     const term = searchTerm.toLowerCase()
-    return registrations.filter(
+    return byStatus.filter(
       (r) =>
         r.name?.toLowerCase().includes(term) ||
         r.fullName?.toLowerCase().includes(term) ||
@@ -220,7 +228,7 @@ export const AttendeeList = () => {
         (r.ticketCode || r.code)?.toLowerCase().includes(term) ||
         (r.mobile || r.mobileNumber || r.phone)?.includes(term)
     )
-  }, [registrations, searchTerm])
+  }, [registrations, searchTerm, statusFilter])
 
   const groupedRegistrations = useMemo(() => {
     const groups = []
@@ -296,6 +304,36 @@ export const AttendeeList = () => {
                 }}
                 icon={Search}
               />
+            </div>
+
+            <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 overflow-x-auto max-w-full">
+              {[
+                { key: 'ACTIVE', label: 'Active' },
+                { key: 'CONFIRMED', label: 'Confirmed' },
+                { key: 'WAITLISTED', label: 'Waitlisted' },
+                { key: 'CANCELLED', label: 'Cancelled' },
+                { key: 'ALL', label: 'All' }
+              ].map(({ key, label }) => {
+                const active = statusFilter === key
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(key)
+                      setPage(1)
+                    }}
+                    className={clsx(
+                      'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
+                      active
+                        ? 'bg-white dark:bg-slate-900 text-primary-600 dark:text-primary-400 shadow-xs font-semibold'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    )}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
             </div>
           </div>
 
