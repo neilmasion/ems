@@ -28,7 +28,7 @@ export const AttendeeLayout = ({ children, title }) => {
       : 'Events')
 
   return (
-    <div className="h-dvh overflow-hidden bg-[#f4f7fe] flex text-gray-900">
+    <div className="min-h-dvh bg-[#f4f7fe] flex text-gray-900">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -41,7 +41,7 @@ export const AttendeeLayout = ({ children, title }) => {
       {/* Floating Sidebar */}
       <aside
         className={clsx(
-          'fixed inset-y-0 left-0 z-40 w-52 bg-white text-slate-900 border-r md:border border-slate-200/80 flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto md:m-3 md:rounded-2xl md:shadow-sm overflow-hidden shrink-0',
+          'fixed inset-y-0 left-0 z-40 w-52 bg-white text-slate-900 border-r md:border border-slate-200/80 flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:sticky md:top-3 md:h-[calc(100dvh-1.5rem)] md:inset-auto md:m-3 md:rounded-2xl md:shadow-sm overflow-hidden shrink-0',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
@@ -103,7 +103,7 @@ export const AttendeeLayout = ({ children, title }) => {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto overscroll-y-contain">
+      <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header Bar */}
         <header className="min-h-[68px] md:h-[76px] md:pt-3 shrink-0 bg-[#f4f7fe]/90 backdrop-blur-sm border-b border-blue-100/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">

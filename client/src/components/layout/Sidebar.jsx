@@ -80,7 +80,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
       {/* Floating Sidebar (matching AttendeeLayout) */}
       <aside
         className={clsx(
-          'fixed inset-y-0 left-0 z-40 w-52 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-r md:border border-slate-200/80 dark:border-slate-800 flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:static md:inset-auto md:m-3 md:rounded-2xl md:shadow-sm overflow-hidden shrink-0',
+          'fixed inset-y-0 left-0 z-40 w-52 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-r md:border border-slate-200/80 dark:border-slate-800 flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 md:sticky md:top-3 md:h-[calc(100dvh-1.5rem)] md:inset-auto md:m-3 md:rounded-2xl md:shadow-sm overflow-hidden shrink-0',
           isOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
