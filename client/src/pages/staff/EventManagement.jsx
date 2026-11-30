@@ -309,8 +309,7 @@ export const EventManagement = () => {
     PUBLISHED: events.filter((e) => e.status?.toUpperCase() === 'PUBLISHED' && !isPastEvent(e)).length,
     DRAFT: events.filter((e) => e.status?.toUpperCase() === 'DRAFT' && !isPastEvent(e)).length,
     PAST: events.filter((e) => isPastEvent(e)).length,
-    CLOSED: events.filter((e) => e.status?.toUpperCase() === 'CLOSED' && !isPastEvent(e)).length,
-    CANCELLED: events.filter((e) => e.status?.toUpperCase() === 'CANCELLED' && !isPastEvent(e)).length
+    CLOSED: events.filter((e) => e.status?.toUpperCase() === 'CLOSED' && !isPastEvent(e)).length
   }
 
   // Filter events
@@ -365,8 +364,7 @@ export const EventManagement = () => {
               { key: 'PUBLISHED', label: 'Published' },
               { key: 'DRAFT', label: 'Draft' },
               { key: 'PAST', label: 'Past' },
-              { key: 'CLOSED', label: 'Closed' },
-              { key: 'CANCELLED', label: 'Cancelled' }
+              { key: 'CLOSED', label: 'Closed' }
             ].map(({ key, label }) => {
               const active = filterStatus === key
               return (
