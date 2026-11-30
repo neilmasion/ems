@@ -26,6 +26,8 @@ export const CheckIn = () => {
   const [manualCode, setManualCode] = useState('')
   const [manualError, setManualError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isCapturing, setIsCapturing] = useState(false)
+  const [capturedFrameUrl, setCapturedFrameUrl] = useState('')
   const [cameraError, setCameraError] = useState('')
 
   // Check-in status result & recent check-ins
@@ -67,17 +69,45 @@ export const CheckIn = () => {
     }
   }, [paramEventId])
 
-  // Keep result banner visible until another QR code is scanned, event changes, or dismissed;
-  // unlock camera after ~2s so the next attendee can be scanned.
-  const scheduleScanCooldown = (isCameraScan = false) => {
-    if (!isCameraScan) return
+  // Capture current video frame as a frozen image and pause live scanner
+  const freezeCameraFrame = () => {
+    try {
+      const container = document.getElementById('qr-reader-container')
+      const video = container?.querySelector('video')
+      if (video && video.videoWidth && video.videoHeight) {
+        const canvas = document.createElement('canvas')
+        canvas.width = video.videoWidth
+        canvas.height = video.videoHeight
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
+        setCapturedFrameUrl(canvas.toDataURL('image/jpeg', 0.9))
+      }
+      if (qrScannerRef.current?.isScanning) {
+        qrScannerRef.current.pause(true)
+      }
+    } catch {
+      // Ignore pause/capture errors
+    }
+  }
+
+  const handleRetryScan = () => {
     if (scanCooldownTimerRef.current) {
       clearTimeout(scanCooldownTimerRef.current)
     }
-    scanCooldownTimerRef.current = setTimeout(() => {
-      scanLockRef.current = false
-    }, 2000)
+    setCheckInResult(null)
+    setCapturedFrameUrl('')
+    scanLockRef.current = false
+    lastScannedRef.current = { code: '', time: 0 }
+    try {
+      if (qrScannerRef.current) {
+        qrScannerRef.current.resume()
+      }
+    } catch {
+      // Ignore resume errors if not paused
+    }
   }
+
+  // Keep result banner visible until Retry is clicked or event changes
+  const scheduleScanCooldown = () => {}
 
   // Play audio beep feedback
   const playSound = (type) => {
@@ -325,6 +355,45 @@ export const CheckIn = () => {
     }
   }
 
+  // Manual snapshot capture & scan from the live camera video feed
+  const handleCaptureAndScan = async () => {
+    if (isCapturing || isSubmitting) return
+    const container = document.getElementById('qr-reader-container')
+    const video = container?.querySelector('video')
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      toast.error('Camera is still starting. Please wait a moment.')
+      return
+    }
+
+    setIsCapturing(true)
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = video.videoWidth
+      canvas.height = video.videoHeight
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95))
+      if (!blob) {
+        toast.error('Could not capture camera frame.')
+        return
+      }
+
+      const file = new File([blob], 'capture.jpg', { type: 'image/jpeg' })
+      const scanner = qrScannerRef.current || new Html5Qrcode('qr-reader-container')
+      const decodedText = await scanner.scanFile(file, false)
+      if (decodedText) {
+        scanLockRef.current = true
+        lastScannedRef.current = { code: decodedText.trim().toUpperCase(), time: Date.now() }
+        await processCheckIn(decodedText, true)
+      }
+    } catch {
+      toast.error('No QR code detected in frame. Move closer or adjust lighting.')
+    } finally {
+      setIsCapturing(false)
+    }
+  }
+
   // Camera scanner lifecycle
   useEffect(() => {
     let isCancelled = false
@@ -368,15 +437,16 @@ export const CheckIn = () => {
         if (isCancelled || !document.getElementById(scannerElementId)) return
 
         try {
-          html5QrCode = new Html5Qrcode(scannerElementId)
+          html5QrCode = new Html5Qrcode(scannerElementId, {
+            experimentalFeatures: {
+              useBarCodeDetectorIfSupported: true
+            }
+          })
           qrScannerRef.current = html5QrCode
 
           const config = {
-            fps: 10,
-            qrbox: (viewfinderWidth, viewfinderHeight) => {
-              const size = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.78)
-              return { width: Math.max(220, size), height: Math.max(220, size) }
-            }
+            fps: 30,
+            disableFlip: false
           }
 
           html5QrCode
@@ -397,6 +467,7 @@ export const CheckIn = () => {
                 }
                 scanLockRef.current = true
                 lastScannedRef.current = { code: normalized, time: now }
+                freezeCameraFrame()
                 processCheckIn(decodedText, true)
               },
               () => {}
@@ -420,7 +491,7 @@ export const CheckIn = () => {
             setCameraError('Unable to initialize camera scanner.')
           }
         }
-      }, 300)
+      }, 50)
 
       return () => {
         isCancelled = true
@@ -606,13 +677,48 @@ export const CheckIn = () => {
                   </div>
                 ) : (
                   <div>
-                    <div
-                      id="qr-reader-container"
-                      className="w-full max-w-xl mx-auto overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-black min-h-[380px] sm:min-h-[460px]"
-                    />
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
-                      Point camera at attendee QR code. Code will automatically submit.
-                    </p>
+                    <div className="relative w-full max-w-xl mx-auto overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-black min-h-[380px] sm:min-h-[460px]">
+                      <div
+                        id="qr-reader-container"
+                        className="w-full h-full min-h-[380px] sm:min-h-[460px]"
+                      />
+                      {capturedFrameUrl && (
+                        <img
+                          src={capturedFrameUrl}
+                          alt="Captured QR frame"
+                          className="absolute inset-0 w-full h-full object-cover z-10"
+                        />
+                      )}
+                    </div>
+                    <div className="mt-3 flex flex-col items-center gap-2">
+                      {capturedFrameUrl || checkInResult ? (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="md"
+                          icon={Camera}
+                          onClick={handleRetryScan}
+                        >
+                          Retry
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="md"
+                          icon={Camera}
+                          isLoading={isCapturing}
+                          onClick={handleCaptureAndScan}
+                        >
+                          Capture &amp; Scan
+                        </Button>
+                      )}
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {capturedFrameUrl
+                          ? 'Frame captured. Tap Retry to scan the next QR code.'
+                          : 'Auto-scans automatically, or tap Capture & Scan to snapshot a frame.'}
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>
@@ -643,17 +749,14 @@ export const CheckIn = () => {
                     Switch to {checkInResult.ticketEventTitle}
                   </button>
                 )}
-                <button
+                <Button
                   type="button"
-                  onClick={() => {
-                    setCheckInResult(null)
-                    scanLockRef.current = false
-                    lastScannedRef.current = { code: '', time: 0 }
-                  }}
-                  className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 underline cursor-pointer"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleRetryScan}
                 >
-                  Dismiss alert
-                </button>
+                  Retry
+                </Button>
               </div>
             </div>
           )}
