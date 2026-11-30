@@ -1242,8 +1242,20 @@ router.delete('/users/:id', authorizeRole('organizer'), async (req, res, next) =
       }
     }
 
-    await prisma.staffUser.delete({
-      where: { id: targetId }
+    await prisma.$transaction(async (tx) => {
+      await tx.registration.updateMany({
+        where: { checkedInBy: targetId },
+        data: { checkedInBy: null }
+      });
+      await tx.staffInvite.deleteMany({
+        where: { invitedBy: targetId }
+      });
+      await tx.auditLog.deleteMany({
+        where: { staffUserId: targetId }
+      });
+      await tx.staffUser.delete({
+        where: { id: targetId }
+      });
     });
 
     return res.json({ message: 'Staff account removed' });
